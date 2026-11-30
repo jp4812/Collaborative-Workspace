@@ -11,6 +11,35 @@ const sectionLinks = [...nav.querySelectorAll('a[href^="#"]')];
 const sections = sectionLinks.map(link => document.querySelector(link.hash));
 const main = document.querySelector('main');
 
+const heroWords = [...document.querySelectorAll('.hero-rotator > span')];
+let heroWordIndex = 0;
+let heroRotation;
+
+function updateHeroRotation() {
+    clearInterval(heroRotation);
+    if (reducedMotion.matches) {
+        heroWords.forEach((word, index) => {
+            word.classList.remove('is-leaving');
+            word.classList.toggle('is-current', index === 0);
+        });
+        heroWordIndex = 0;
+        return;
+    }
+
+    heroRotation = setInterval(() => {
+        const previous = heroWords[heroWordIndex];
+        heroWordIndex = (heroWordIndex + 1) % heroWords.length;
+        previous.classList.replace('is-current', 'is-leaving');
+        heroWords[heroWordIndex].classList.add('is-current');
+    }, 3000);
+}
+
+document.querySelector('.hero-rotator').addEventListener('transitionend', event => {
+    if (event.propertyName === 'transform') event.target.classList.remove('is-leaving');
+});
+reducedMotion.addEventListener('change', updateHeroRotation);
+updateHeroRotation();
+
 function setMenu(open) {
     menu.setAttribute('aria-expanded', String(open));
     nav.classList.toggle('menu-open', open);
@@ -56,37 +85,43 @@ window.addEventListener('scroll', queueNavigationUpdate, { passive: true });
 window.addEventListener('resize', queueNavigationUpdate);
 updateNavigation();
 
-const tabList = document.querySelector('.role-tabs');
-const tabs = [...tabList.querySelectorAll('button')];
-const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+document.querySelectorAll('[data-tabs]').forEach(tabList => {
+    const tabs = [...tabList.querySelectorAll('button')];
+    const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
 
-function selectRole(selected) {
+    function selectTab(selected) {
+        tabs.forEach((tab, index) => {
+            const isSelected = index === selected;
+            tab.setAttribute('aria-selected', String(isSelected));
+            tab.tabIndex = isSelected ? 0 : -1;
+            panels[index].hidden = !isSelected;
+        });
+    }
+
+    tabList.setAttribute('role', 'tablist');
     tabs.forEach((tab, index) => {
-        const isSelected = index === selected;
-        tab.setAttribute('aria-selected', String(isSelected));
-        tab.tabIndex = isSelected ? 0 : -1;
-        panels[index].hidden = !isSelected;
+        tab.setAttribute('role', 'tab');
+        panels[index].setAttribute('role', 'tabpanel');
+        panels[index].setAttribute('aria-labelledby', tab.id);
+        panels[index].tabIndex = 0;
+        tab.addEventListener('click', () => selectTab(index));
+        tab.addEventListener('keydown', event => {
+            const targets = {
+                ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+                ArrowRight: (index + 1) % tabs.length,
+                Home: 0,
+                End: tabs.length - 1
+            };
+            if (!Object.hasOwn(targets, event.key)) return;
+            event.preventDefault();
+            const target = targets[event.key];
+            selectTab(target);
+            tabs[target].focus();
+        });
     });
-}
-tabList.setAttribute('role', 'tablist');
-tabList.setAttribute('aria-label', 'Dashboard role');
-tabs.forEach((tab, index) => {
-    tab.setAttribute('role', 'tab');
-    panels[index].setAttribute('role', 'tabpanel');
-    panels[index].setAttribute('aria-labelledby', tab.id);
-    panels[index].tabIndex = 0;
-    tab.addEventListener('click', () => selectRole(index));
-    tab.addEventListener('keydown', event => {
-        const targets = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: tabs.length - 1 };
-        if (!Object.hasOwn(targets, event.key)) return;
-        event.preventDefault();
-        const target = targets[event.key];
-        selectRole(target);
-        tabs[target].focus();
-    });
+    selectTab(0);
+    tabList.hidden = false;
 });
-selectRole(0);
-tabList.hidden = false;
 
 const task = document.querySelector('#demo-task');
 const moveButton = document.querySelector('#move-task');
@@ -130,20 +165,23 @@ if ('IntersectionObserver' in window && !reducedMotion.matches) {
 }
 
 const heroBoard = document.querySelector('[data-hero-board]');
+const heroStage = heroBoard.closest('.hero-stage');
+const heroIllustration = matchMedia('(min-width: 901px)');
 
 if ('IntersectionObserver' in window) {
     const heroObserver = new IntersectionObserver(([entry]) => {
-        if (!entry.isIntersecting || mobile.matches || reducedMotion.matches) return;
+        if (!entry.isIntersecting || !heroIllustration.matches || reducedMotion.matches) return;
         heroObserver.disconnect();
+        heroStage.classList.add('hero-in-view');
         setTimeout(() => {
             const bounds = heroBoard.getBoundingClientRect();
-            if (mobile.matches || reducedMotion.matches || bounds.top >= innerHeight || bounds.bottom <= header.offsetHeight) return;
+            if (!heroIllustration.matches || reducedMotion.matches || bounds.top >= innerHeight || bounds.bottom <= header.offsetHeight) return;
 
             const [toDo, inProgress] = heroBoard.querySelectorAll('.lane');
             moveCard(document.querySelector('#hero-task'), inProgress);
             toDo.querySelector('h3 span').textContent = '1';
             inProgress.querySelector('h3 span').textContent = '2';
-        }, 2900);
+        }, 1350);
     }, { threshold: .4 });
     heroObserver.observe(heroBoard);
 }

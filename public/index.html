@@ -37,7 +37,16 @@
     <main id="main" tabindex="-1">
         <section class="hero shell" aria-labelledby="hero-title">
             <div class="hero-copy">
-                <h1 id="hero-title">Great work happens <em>together.</em></h1>
+                <h1 id="hero-title">A better way to
+                    <span class="sr-only">plan.</span>
+                    <span class="hero-rotator" aria-hidden="true">
+                        <span class="is-current">Plan.</span>
+                        <span>Collaborate.</span>
+                        <span>Build.</span>
+                        <span>Ship.</span>
+                        <span>Grow.</span>
+                    </span>
+                </h1>
                 <p>Bring your people, projects, and progress together in one collaborative workspace.</p>
                 <div class="hero-actions flex flex-wrap justify-center">
                     <a class="button primary" href="/signin.html">Sign in to Nexus</a>
@@ -48,12 +57,12 @@
             <figure class="hero-stage">
                 <svg class="hero-person hero-mover" viewBox="0 0 240 200" aria-hidden="true"><use href="/images/landing-characters.svg#arrange"/></svg>
                 <div class="product-window hero-board">
-                    <div class="window-bar"><span class="window-brand"><img src="/images/nexus-logo.png" width="20" height="20" alt=""> Nexus / Workspaces</span><span class="sample-label">Sample workspace</span></div>
+                    <div class="window-bar"><span class="window-brand"><img src="/images/nexus-logo.png" width="20" height="20" alt=""> Nexus <span class="window-divider">/</span> Workspaces</span><span class="sample-label">Sample workspace</span></div>
                     <div class="board-heading"><strong>Website launch</strong><span>Kanban board</span></div>
                     <div class="board" data-hero-board>
                         <div class="lane"><h3><i></i>To Do <span>2</span></h3>
-                            <div class="task" id="hero-task"><strong>Review launch copy</strong><div><span class="priority high">High</span><span class="avatar" title="Maya">MK</span></div></div>
-                            <div class="task"><strong>Check page links</strong><div><span class="priority low">Low</span><span class="avatar mint" title="Ravi">RS</span></div></div>
+                            <div class="task"><strong>Review launch copy</strong><div><span class="priority high">High</span><span class="avatar" title="Maya">MK</span></div></div>
+                            <div class="task" id="hero-task"><strong>Check page links</strong><div><span class="priority low">Low</span><span class="avatar mint" title="Ravi">RS</span></div></div>
                         </div>
                         <div class="lane progress"><h3><i></i>In Progress <span>1</span></h3>
                             <div class="task"><strong>Build landing page</strong><div><span class="priority medium">Medium</span><span class="avatar" title="Jordan">JL</span></div></div>
@@ -64,31 +73,58 @@
                     </div>
                 </div>
                 <svg class="hero-person hero-typist" viewBox="0 0 240 200" aria-hidden="true"><use href="/images/landing-characters.svg#type"/></svg>
-                <figcaption>Website launch · Sample Kanban board</figcaption>
+                <figcaption class="sr-only">Sample Kanban board for a website launch</figcaption>
             </figure>
         </section>
 
         <section id="features" class="section shell reveal" aria-labelledby="features-title">
             <header class="section-heading"><p class="eyebrow">Features</p><h2 id="features-title">Everything your team needs to move forward.</h2></header>
             <div class="bento">
-                <article class="feature kanban-feature">
-                    <h3>Kanban management</h3>
-                    <p>Assign priorities, see who owns each task, and move work through the board.</p>
-                    <div class="product-window kanban-demo">
-                        <div class="window-bar"><strong>Website launch</strong><span class="sample-label">Interactive demo</span></div>
-                        <div class="board" data-demo-board>
-                            <div class="lane"><h4><i></i>To Do</h4><div class="task" id="demo-task"><strong>Check page links</strong><div><span class="priority low">Low</span><span class="avatar mint" title="Ravi">RS</span></div></div></div>
-                            <div class="lane progress"><h4><i></i>In Progress</h4></div>
-                            <div class="lane complete"><h4><i></i>Completed</h4><div class="task"><strong>Approve brief</strong><div><span class="priority medium">Medium</span><span class="avatar" title="Maya">MK</span></div></div></div>
+                <article class="feature showcase">
+                    <div class="showcase-header">
+                        <h3>Explore a workspace</h3>
+                        <div class="product-tabs" data-tabs aria-label="Product preview" hidden>
+                            <button type="button" id="board-tab" aria-controls="board-panel">Board</button>
+                            <button type="button" id="analytics-tab" aria-controls="analytics-panel">Analytics</button>
+                            <button type="button" id="team-tab" aria-controls="team-panel">Team</button>
                         </div>
-                        <div class="demo-controls" hidden>
-                            <button class="button secondary" type="button" id="move-task">Move to In Progress</button>
-                            <span id="demo-status" role="status"></span>
+                    </div>
+                    <div class="product-panel" id="board-panel">
+                        <p>Set priorities, assign work, and move tasks as they progress.</p>
+                        <div class="product-window kanban-demo">
+                            <div class="window-bar"><strong>Website launch</strong><span class="sample-label">Sample board</span></div>
+                            <div class="board" data-demo-board>
+                                <div class="lane"><h4><i></i>To Do</h4><div class="task" id="demo-task"><strong>Check page links</strong><div><span class="priority low">Low</span><span class="avatar mint" title="Ravi">RS</span></div></div></div>
+                                <div class="lane progress"><h4><i></i>In Progress</h4><div class="task"><strong>Build landing page</strong><div><span class="priority medium">Medium</span><span class="avatar" title="Jordan">JL</span></div></div></div>
+                                <div class="lane complete"><h4><i></i>Completed</h4><div class="task"><strong>Approve brief</strong><div><span class="priority medium">Medium</span><span class="avatar" title="Maya">MK</span></div></div></div>
+                            </div>
+                            <div class="demo-controls" hidden>
+                                <button class="button secondary" type="button" id="move-task">Move to In Progress</button>
+                                <span id="demo-status" role="status"></span>
+                            </div>
                         </div>
+                    </div>
+                    <div class="product-panel" id="analytics-panel">
+                        <p>Administrators can review completion and team workload.</p>
+                    <div class="product-window chart">
+                        <div><strong>Tasks by status</strong><span class="sample-label">Sample data</span></div>
+                        <div class="chart-row"><span>To Do</span><span class="bar"><i style="--fill: 50%"></i></span><strong>2</strong></div>
+                        <div class="chart-row progress"><span>In Progress</span><span class="bar"><i style="--fill: 25%"></i></span><strong>1</strong></div>
+                        <div class="chart-row complete"><span>Completed</span><span class="bar"><i style="--fill: 25%"></i></span><strong>1</strong></div>
+                    </div>
+                    </div>
+                    <div class="product-panel" id="team-panel">
+                        <p>Administrators can view employee accounts and enroll teammates.</p>
+                    <div class="product-window mini-list directory">
+                        <strong>Sample team directory</strong>
+                        <div><span class="avatar">MK</span>Maya Kapoor <span class="role-label employee">Employee</span></div>
+                        <div><span class="avatar mint">RS</span>Ravi Shah <span class="role-label employee">Employee</span></div>
+                    </div>
                     </div>
                 </article>
                 <article class="feature workspace-feature">
-                    <h3>Dedicated workspaces</h3><p>Give each project its own board and members.</p>
+                    <h3>Dedicated workspaces</h3>
+                    <p>A board and a member list for each project.</p>
                     <div class="product-window mini-list">
                         <strong>Workspaces</strong>
                         <div class="selected"><span class="folder" aria-hidden="true"></span>Website launch</div>
@@ -96,35 +132,12 @@
                         <div><span class="folder" aria-hidden="true"></span>Internal tools</div>
                     </div>
                 </article>
-                <article class="feature analytics-feature">
-                    <h3>Analytics</h3><p>Administrators can review task completion and team workload.</p>
-                    <div class="product-window chart">
-                        <div><strong>Tasks by status</strong><span class="sample-label">Sample data</span></div>
-                        <div class="chart-row"><span>To Do</span><span class="bar"><i style="--fill: 50%"></i></span><strong>2</strong></div>
-                        <div class="chart-row progress"><span>In Progress</span><span class="bar"><i style="--fill: 25%"></i></span><strong>1</strong></div>
-                        <div class="chart-row complete"><span>Completed</span><span class="bar"><i style="--fill: 25%"></i></span><strong>1</strong></div>
-                    </div>
-                </article>
                 <article class="feature collaboration-feature">
-                    <h3>Team collaboration</h3><p>Share a board, log daily work, and follow task updates together.</p>
+                    <h3>Team collaboration</h3>
+                    <p>Log daily work and follow task updates on a shared board.</p>
                     <div class="duo" aria-hidden="true">
-                        <svg viewBox="0 0 240 200"><use href="/images/landing-characters.svg#arrange"/></svg>
-                        <svg viewBox="0 0 240 200"><use href="/images/landing-characters.svg#type"/></svg>
-                    </div>
-                </article>
-                <article class="feature access-feature">
-                    <h3>Role-based access</h3><p>Give administrators and employees the controls they need.</p>
-                    <div class="product-window mini-list permissions">
-                        <div><strong>Administrator</strong><span class="role-label admin">Manage workspaces</span></div>
-                        <div><strong>Employee</strong><span class="role-label employee">Update task status</span></div>
-                    </div>
-                </article>
-                <article class="feature directory-feature">
-                    <h3>Team directory</h3><p>Administrators can view employee accounts and enroll new teammates.</p>
-                    <div class="product-window mini-list directory">
-                        <strong>Sample team directory</strong>
-                        <div><span class="avatar">MK</span>Maya Kapoor <span class="role-label employee">Employee</span></div>
-                        <div><span class="avatar mint">RS</span>Ravi Shah <span class="role-label employee">Employee</span></div>
+                        <svg viewBox="20 28 212 158"><use href="/images/landing-characters.svg#arrange" width="240" height="200"/></svg>
+                        <svg viewBox="23 28 188 158"><use href="/images/landing-characters.svg#type" width="240" height="200"/></svg>
                     </div>
                 </article>
             </div>
@@ -133,7 +146,7 @@
         <section id="roles" class="section roles-section" aria-labelledby="roles-title">
             <div class="shell reveal">
                 <header class="section-heading"><p class="eyebrow">Roles</p><h2 id="roles-title">Different roles. One shared goal.</h2></header>
-                <div class="role-tabs" hidden>
+                <div class="role-tabs" data-tabs aria-label="Dashboard role" hidden>
                     <button type="button" id="admin-tab" aria-controls="admin-panel">Administrator</button>
                     <button type="button" id="employee-tab" aria-controls="employee-panel">Employee</button>
                 </div>
@@ -171,23 +184,39 @@
         </section>
 
         <section id="how" class="section shell reveal" aria-labelledby="how-title">
-            <header class="section-heading"><p class="eyebrow">How it works</p><h2 id="how-title">From your first workspace to your first completed task.</h2></header>
+            <header class="section-heading"><p class="eyebrow">How it works</p><h2 id="how-title">From setup to done.</h2></header>
             <ol class="steps">
-                <li><svg viewBox="0 0 240 200" aria-hidden="true"><use href="/images/landing-characters.svg#organize"/></svg><span class="step-number" aria-hidden="true">1</span><h3>Create or join a workspace</h3><p>Register your organization to get started as an administrator. Employees sign in once their admin enrolls them and adds them to a workspace.</p></li>
-                <li><svg viewBox="0 0 240 200" aria-hidden="true"><use href="/images/landing-characters.svg#arrange"/></svg><span class="step-number" aria-hidden="true">2</span><h3>Organize and assign tasks</h3><p>Administrators add tasks, set priorities, and assign work. Employees can add daily work directly to the board.</p></li>
-                <li><svg viewBox="0 0 240 200" aria-hidden="true"><use href="/images/landing-characters.svg#finish"/></svg><span class="step-number" aria-hidden="true">3</span><h3>Collaborate and track progress</h3><p>Move tasks through To Do, In Progress, and Completed so everyone can see where work stands.</p></li>
+                <li><svg viewBox="0 0 240 200" aria-hidden="true"><use href="/images/landing-characters.svg#organize"/></svg><span class="step-number" aria-hidden="true">1</span><h3>Create or join a workspace</h3><p>Register your organization or sign in once your admin has added you to a workspace.</p></li>
+                <li><svg viewBox="0 0 240 200" aria-hidden="true"><use href="/images/landing-characters.svg#arrange"/></svg><span class="step-number" aria-hidden="true">2</span><h3>Organize and assign tasks</h3><p>Admins assign work and set priorities. Employees log daily work on the board.</p></li>
+                <li><svg viewBox="0 0 240 200" aria-hidden="true"><use href="/images/landing-characters.svg#finish"/></svg><span class="step-number" aria-hidden="true">3</span><h3>Collaborate and track progress</h3><p>Update task status so everyone can see what’s in progress and what’s done.</p></li>
             </ol>
         </section>
 
+        <section id="faq" class="section faq shell" aria-labelledby="faq-title">
+            <header class="section-heading"><h2 id="faq-title">Frequently asked questions</h2></header>
+            <div class="faq-list">
+                <details name="nexus-faq"><summary>How do I join an existing workspace?</summary><p>Your administrator enrolls your employee account and adds it to a workspace. Sign in with the work credentials they provide.</p></details>
+                <details name="nexus-faq"><summary>Who can create a workspace?</summary><p>Administrators create workspaces. If your organization is new to Nexus, register it and verify your email to set up the first administrator account.</p></details>
+                <details name="nexus-faq"><summary>What can employees do on the board?</summary><p>Employees can view tasks in their assigned workspaces, log their daily work, and move tasks between statuses. Administrators can assign tasks and edit task details.</p></details>
+            </div>
+        </section>
+
         <section class="cta shell reveal" aria-labelledby="cta-title">
-            <div class="cta-inner"><h2 id="cta-title">Your best work starts here.</h2><p>Sign in with your work credentials to open your team's workspace.</p><a class="button secondary" href="/signin.html">Sign in to Nexus</a></div>
+            <div class="cta-inner">
+                <h2 id="cta-title">Your best work starts here.</h2>
+                <p>Set up Nexus for your organization or sign in to your team’s workspace.</p>
+                <div class="cta-actions">
+                    <a class="button secondary" href="/OrgCreation.html">Register organization</a>
+                    <a class="button cta-signin" href="/signin.html">Sign in</a>
+                </div>
+            </div>
         </section>
     </main>
     <footer class="site-footer">
         <div class="shell">
             <div class="footer-main">
                 <div><a href="#" class="wordmark"><img src="/images/nexus-logo.png" width="36" height="36" alt="">Nexus</a><p>An invite-only workspace for projects, tasks, and teams.</p></div>
-                <nav aria-label="Footer navigation"><a href="#features">Features</a><a href="#roles">Roles</a><a href="#how">How it works</a><a href="/OrgCreation.html">Register organization</a><a href="/signin.html">Sign in</a><a href="https://github.com/jp4812/Collaborative-Workspace">GitHub</a></nav>
+                <nav aria-label="Footer navigation"><a href="#features">Features</a><a href="#roles">Roles</a><a href="#how">How it works</a><a href="#faq">FAQ</a><a href="/OrgCreation.html">Register organization</a><a href="/signin.html">Sign in</a><a href="https://github.com/jp4812/Collaborative-Workspace">GitHub</a></nav>
             </div>
             <p class="copyright">© 2026 Nexus. All rights reserved.</p>
         </div>

@@ -1,14 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg">
   <style>
-    .reach { transform-origin: 94px 107px; animation: reach 10s 1.2s 2 both; }
-    .typing { transform-origin: 132px 139px; animation: type 8s 2s 2 both; }
-    .nod { transform-origin: 111px 96px; animation: nod 10s 2s 2 both; }
-    .cheer { transform-origin: 139px 101px; animation: cheer 11s 3s 2 both; }
+    .reach { transform-origin: 94px 107px; animation: reach 1.35s .72s 1 both; }
+    .typing { transform-origin: 132px 139px; animation: type 1.45s 2.2s 1 both; }
+    .nod { transform-origin: 111px 96px; animation: nod 1.1s 1.9s 1 both; }
+    .cheer { transform-origin: 139px 101px; animation: cheer 1.4s 1.3s 1 both; }
     .reach, .typing, .nod, .cheer { animation-play-state: var(--character-play, running); }
-    @keyframes reach { 0%, 15%, 65%, 100% { transform: none; } 33%, 45% { transform: translate(9px,-10px) rotate(-6deg); } }
+    @keyframes reach { 0%, 100% { transform: none; } 42%, 57% { transform: translate(8px,-4px) rotate(-7deg); } }
     @keyframes type { 0%, 27%, 51%, 100% { transform: none; } 31%, 39%, 47% { transform: translateY(-3px) rotate(-3deg); } 35%, 43% { transform: translateY(1px); } }
     @keyframes nod { 0%, 18%, 37%, 100% { transform: none; } 24%, 32% { transform: rotate(6deg); } }
     @keyframes cheer { 0%, 18%, 45%, 100% { transform: none; } 29%, 36% { transform: rotate(-8deg); } }
+    .held-card { opacity: var(--held-card-opacity, 1); }
     @media (prefers-reduced-motion: reduce) {
       .reach, .typing, .nod, .cheer { animation: none; }
     }
@@ -18,20 +19,23 @@
     <g stroke="#14123d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M16 184q65-4 132 0" fill="none" stroke="#a69ff7"/>
       <path d="M42 183q2-19 13-34l56 1q14 17 19 33z" fill="#3b2fd9"/>
-      <path d="M81 183l5-18m23 18-8-16" fill="none"/>
+      <path d="M81 183l5-18m23 18-8-16M54 165l8-5" fill="none"/>
       <path d="M54 101q19-11 43-7 20 4 22 24l-5 36q-30 9-64-2l3-28-13 19-17-9q9-23 31-33z" fill="#cac6fb"/>
       <path d="M24 134q-5 12 9 20l22 10q5 2 9-3l-4-6-21-16" fill="#fff"/>
       <path d="M68 88l-4 14q13 12 28-2l-3-16" fill="#fff"/>
       <g class="nod">
         <path d="M56 68q-1-24 19-29 24-6 34 12l4 15 8 8-9 4q-3 18-21 18-21 0-31-19z" fill="#fff"/>
         <path d="M59 78q-13-3-13-13-8-6-6-14 2-10 14-12 3-11 18-10 8-7 21-2 19 0 21 17-6 13-22 12-12-1-17-9 2 12-10 19l2 9z" fill="#14123d"/>
-        <path d="M69 75q-8-10-12-3-3 7 7 11m35-18 1 2m0 16q4 3 8-1" fill="none"/>
+        <path d="M69 75q-8-10-12-3-3 7 7 11m35-18 1 2m0 16q4 3 8-1m-11-24q4-2 7 0" fill="none"/>
       </g>
       <g class="reach">
         <path d="M91 107q12-8 21 3l16 11 50-23 8 10q-33 26-58 34-8 3-16-2l-28-15" fill="#cac6fb"/>
-        <path d="M174 100l12-12 15-3q4 3-2 7l-8 4 8 2q3 5-3 8l-13 4z" fill="#fff"/>
-        <path d="M192 76l31-9 8 28-31 8z" fill="#2de0c4"/>
-        <path d="m201 83 15-4m-13 11 10-3" fill="none"/>
+        <g class="held-card">
+          <path d="M191 76q13-5 31-9l8 27q-16 6-30 9z" fill="#2de0c4"/>
+          <path d="m201 83 15-4m-13 11 10-3" fill="none"/>
+        </g>
+        <path d="M174 100l9-10 14-4q6-2 7 1 1 3-12 8l9-1q5 1 3 4l-7 3q2 4-4 6l-10 3z" fill="#fff"/>
+        <path d="m192 95-5 4" fill="none" stroke-width="1.6"/>
       </g>
     </g>
   </symbol>
