@@ -92,8 +92,10 @@
             </div>
         </nav>
         <div class="nx-account">
-            <span class="nx-account-avatar" id="userInitials" aria-hidden="true"></span>
-            <div class="nx-account-text"><strong id="userName"></strong><span id="userRoleBadge"></span></div>
+            <button type="button" id="sidebarProfileBtn" class="nx-account-btn" title="View my profile" aria-label="View my profile">
+                <span class="nx-account-avatar" id="userInitials" aria-hidden="true"></span>
+                <div class="nx-account-text"><strong id="userName"></strong><span id="userRoleBadge"></span></div>
+            </button>
             <button id="logoutBtn" type="button" class="nx-nav-icon" title="Log out" aria-label="Log out"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></button>
         </div>
     </aside>
@@ -205,7 +207,30 @@
                         placeholder="Brief summary of work / context / blockers (optional)..."
                         class="form-input col-span-1 md:col-span-2">
 
-                    <button type="submit" id="submitTaskBtn" class="btn btn-primary col-span-1">
+                    <input type="text" id="taskRequiredSkills" aria-label="Required skills"
+                        placeholder="Required skills (e.g. Node.js, UI/UX)..."
+                        class="form-input col-span-1">
+
+                    <input type="date" id="taskDueDate" aria-label="Due date"
+                        class="form-input col-span-1" title="Optional due date">
+
+                    <input type="number" id="taskEstimatedHours" aria-label="Estimated hours" min="0" step="0.5"
+                        placeholder="Est. hours (optional)"
+                        class="form-input col-span-1">
+
+                    <div id="smartRecommendWrapper" class="col-span-1 md:col-span-3 hidden rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <span class="text-xs font-semibold text-indigo-950 flex items-center gap-1.5">
+                                <i class="bi bi-stars text-indigo-600"></i> Recommended Assignees (Advisory)
+                            </span>
+                            <button type="button" id="refreshRecommendBtn" class="text-xs font-semibold text-indigo-600 hover:underline">
+                                Refresh suggestions
+                            </button>
+                        </div>
+                        <div id="smartRecommendList" class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs"></div>
+                    </div>
+
+                    <button type="submit" id="submitTaskBtn" class="btn btn-primary col-span-1 md:col-span-3 md:justify-self-end">
                         Save Task
                     </button>
                 </form>

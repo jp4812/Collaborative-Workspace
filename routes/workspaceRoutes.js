@@ -3,6 +3,7 @@ const router = express.Router();
 const Workspace = require('../models/Workspace');
 const User = require('../models/User');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
+const { logTeamActivity } = require('../services/activity.service');
 
 // 1. Create Workspace (Admin only)
 router.post('/', authenticate, authorizeRoles(['Admin']), async (req, res) => {
@@ -117,6 +118,19 @@ router.post('/:id/members', authenticate, async (req, res) => {
 
         workspace.members.push(userToAdd._id);
         await workspace.save();
+
+        if (req.user.organizationId) {
+            await logTeamActivity({
+                organization: req.user.organizationId,
+                actor: userId,
+                eventType: 'workspace_membership_changed',
+                targetType: 'User',
+                targetId: userToAdd._id,
+                targetLabel: userToAdd.name,
+                workspace: workspace._id,
+                summary: `Added ${userToAdd.name} to workspace "${workspace.name}"`
+            });
+        }
 
         const updatedWorkspace = await Workspace.findById(workspaceId)
             .populate('owner', 'name email role')

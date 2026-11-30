@@ -42,6 +42,10 @@ app.use('/api/auth', require('./routes/otp.routes'));
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/workspaces', require('./routes/workspaceRoutes'));
 app.use('/api/tasks', require('./routes/taskRoutes'));
+app.use('/api/team', require('./routes/teamRoutes'));
+app.use('/api/departments', require('./routes/departmentRoutes'));
+app.use('/api/invitations', require('./routes/invitationRoutes'));
+app.use('/api/announcements', require('./routes/announcementRoutes'));
 
 // Enterprise Root Admin Seeding Function
 async function seedInitialAdmin() {

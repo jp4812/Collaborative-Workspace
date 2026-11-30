@@ -947,7 +947,10 @@ document.getElementById('createTaskForm').addEventListener('submit', async (e) =
         priority,
         workspace: activeWorkspaceId,
         assignedTo,
-        status
+        status,
+        dueDate: document.getElementById('taskDueDate')?.value || null,
+        estimatedHours: document.getElementById('taskEstimatedHours')?.value || null,
+        requiredSkills: document.getElementById('taskRequiredSkills')?.value || ''
     };
 
     try {
@@ -963,6 +966,12 @@ document.getElementById('createTaskForm').addEventListener('submit', async (e) =
         if (res.ok) {
             document.getElementById('taskTitle').value = '';
             document.getElementById('taskDesc').value = '';
+            const reqSkillsEl = document.getElementById('taskRequiredSkills');
+            if (reqSkillsEl) reqSkillsEl.value = '';
+            const dueEl = document.getElementById('taskDueDate');
+            if (dueEl) dueEl.value = '';
+            const estEl = document.getElementById('taskEstimatedHours');
+            if (estEl) estEl.value = '';
             document.getElementById('addTaskSection').classList.add('hidden');
             document.getElementById('openTaskFormBtn').setAttribute('aria-expanded', 'false');
             document.getElementById('openTaskFormBtn').focus();
@@ -1056,6 +1065,85 @@ function initMobileKanbanTabs() {
 ['#createWorkspaceForm', '#inviteMemberForm', '#createTaskForm', '#editTaskForm'].forEach((f) => {
     if (typeof bindLiveValidation === 'function') bindLiveValidation(f);
 });
+
+// Advisory Smart Task Assignment Recommendations (Admin Only)
+async function loadSmartTaskRecommendations() {
+    const wrapper = document.getElementById('smartRecommendWrapper');
+    const list = document.getElementById('smartRecommendList');
+    if (!wrapper || !list || !isAdmin || !activeWorkspaceId) return;
+
+    wrapper.classList.remove('hidden');
+    list.innerHTML = '<div class="text-slate-500 col-span-full py-1">Evaluating workspace members…</div>';
+
+    const skills = document.getElementById('taskRequiredSkills')?.value.trim() || '';
+    try {
+        const res = await fetch(`/api/tasks/recommend?workspaceId=${encodeURIComponent(activeWorkspaceId)}&skills=${encodeURIComponent(skills)}`, {
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (!res.ok) throw new Error('Unable to load suggestions');
+        const data = await res.json();
+        const recs = (data.recommendations || []).slice(0, 3);
+        list.replaceChildren();
+
+        if (!recs.length) {
+            list.innerHTML = '<div class="text-slate-500 col-span-full py-1">No eligible workspace members found.</div>';
+            return;
+        }
+
+        for (const rec of recs) {
+            const card = document.createElement('div');
+            card.className = 'rounded-lg border border-indigo-100 bg-white p-2.5 flex flex-col justify-between gap-2';
+
+            const top = document.createElement('div');
+            top.className = 'flex items-start justify-between gap-2';
+
+            const info = document.createElement('div');
+            info.className = 'min-w-0';
+            const nameEl = document.createElement('div');
+            nameEl.className = 'font-semibold text-ink truncate';
+            nameEl.textContent = rec.name;
+            const metaEl = document.createElement('div');
+            metaEl.className = 'text-[11px] text-slate-500 truncate';
+            metaEl.textContent = `${rec.availability} · ${rec.activeTaskCount} active`;
+            info.append(nameEl, metaEl);
+
+            const scoreBadge = document.createElement('span');
+            scoreBadge.className = 'shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700';
+            scoreBadge.textContent = `${rec.score}%`;
+            top.append(info, scoreBadge);
+
+            const reasonEl = document.createElement('div');
+            reasonEl.className = 'text-[11px] text-slate-600 line-clamp-2';
+            reasonEl.textContent = (rec.reasons || []).slice(0, 2).join(' · ') || 'Eligible workspace member';
+
+            const selectBtn = document.createElement('button');
+            selectBtn.type = 'button';
+            selectBtn.className = 'w-full rounded-md border border-indigo-200 bg-indigo-50/70 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition';
+            selectBtn.textContent = 'Select';
+            selectBtn.addEventListener('click', () => {
+                const assigneeSel = document.getElementById('taskAssignee');
+                if (assigneeSel) assigneeSel.value = rec._id;
+            });
+
+            card.append(top, reasonEl, selectBtn);
+            list.append(card);
+        }
+    } catch {
+        list.innerHTML = '<div class="text-slate-500 col-span-full py-1">Suggestions unavailable right now.</div>';
+    }
+}
+
+if (isAdmin) {
+    document.getElementById('openTaskFormBtn')?.addEventListener('click', () => {
+        setTimeout(loadSmartTaskRecommendations, 60);
+    });
+    document.getElementById('refreshRecommendBtn')?.addEventListener('click', loadSmartTaskRecommendations);
+    let skillRecTimer = null;
+    document.getElementById('taskRequiredSkills')?.addEventListener('input', () => {
+        clearTimeout(skillRecTimer);
+        skillRecTimer = setTimeout(loadSmartTaskRecommendations, 300);
+    });
+}
 
 // Boot Application
 initKanbanDropzones();

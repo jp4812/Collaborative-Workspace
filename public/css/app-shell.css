@@ -47,6 +47,8 @@ button.nx-nav-link { cursor: pointer; }
 .nx-nav-link[aria-current] { color: white; background: #3b327b; }
 .nx-nav-note { padding: 6px; font-size: .8125rem; color: #e4e2fd; }
 .nx-account { margin-top: auto; padding-top: 12px; border-top: 1px solid #393659; min-width: 0; }
+.nx-account-btn { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 5px 6px; margin: -5px -6px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color 150ms ease; }
+.nx-account-btn:hover, .nx-account-btn:focus-visible { background: rgba(255, 255, 255, 0.09); outline: none; }
 .nx-account-avatar, .nx-assignee-avatar { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; font-size: .75rem; font-weight: 700; background: #e4e2fd; color: #2f25b8; }
 .nx-account-text { display: grid; min-width: 0; flex: 1; font-size: .875rem; }
 .nx-account-text .badge { width: fit-content; margin-top: 3px; }

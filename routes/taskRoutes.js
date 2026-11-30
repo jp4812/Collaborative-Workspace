@@ -3,6 +3,36 @@ const router = express.Router();
 const Task = require('../models/Task');
 const Workspace = require('../models/Workspace');
 const { authenticate } = require('../middleware/auth');
+const { recommendAssignees } = require('../services/recommendation.service');
+const { logTeamActivity } = require('../services/activity.service');
+
+// 0. Smart Task Assignment Recommendations (Advisory)
+router.get('/recommend', authenticate, async (req, res) => {
+    try {
+        const { workspaceId, skills = '', departmentId = '' } = req.query;
+        if (!workspaceId) {
+            return res.status(400).json({ message: 'workspaceId is required.' });
+        }
+
+        const requiredSkills = skills
+            ? String(skills).split(',').map((s) => s.trim()).filter(Boolean)
+            : [];
+
+        const recommendations = await recommendAssignees({
+            organizationId: req.user.organizationId || null,
+            workspaceId,
+            requiredSkills,
+            departmentId: departmentId || null
+        });
+
+        return res.json({ recommendations });
+    } catch (error) {
+        console.error('Task recommendation error:', error);
+        return res.status(error.status || 500).json({
+            message: error.message || 'Failed to generate assignee recommendations.'
+        });
+    }
+});
 
 // 1. Get all tasks for a workspace
 router.get('/workspace/:workspaceId', authenticate, async (req, res) => {
@@ -36,7 +66,7 @@ router.get('/workspace/:workspaceId', authenticate, async (req, res) => {
 // 2. Create Task or Log Daily Work
 router.post('/', authenticate, async (req, res) => {
     try {
-        const { title, description, priority, assignedTo, workspace, status } = req.body;
+        const { title, description, priority, assignedTo, workspace, status, dueDate, estimatedHours, requiredSkills } = req.body;
 
         if (!title || !workspace) {
             return res.status(400).json({ message: 'Title and workspace ID are required.' });
@@ -57,6 +87,11 @@ router.post('/', authenticate, async (req, res) => {
         }
 
         const userId = req.user.id || req.user._id;
+        const parsedSkills = Array.isArray(requiredSkills)
+            ? requiredSkills.map((s) => String(s).trim()).filter(Boolean)
+            : (typeof requiredSkills === 'string'
+                ? requiredSkills.split(',').map((s) => s.trim()).filter(Boolean)
+                : []);
 
         const newTask = await Task.create({
             title,
@@ -65,11 +100,27 @@ router.post('/', authenticate, async (req, res) => {
             assignedTo: validAssignee,
             workspace,
             createdBy: userId,
-            status: status || 'To Do'
+            status: status || 'To Do',
+            dueDate: dueDate ? new Date(dueDate) : null,
+            estimatedHours: estimatedHours !== undefined && estimatedHours !== '' && estimatedHours !== null ? Number(estimatedHours) : null,
+            requiredSkills: parsedSkills
         });
 
         const populatedTask = await Task.findById(newTask._id)
             .populate('assignedTo', 'name email role');
+
+        if (validAssignee && req.user.organizationId) {
+            await logTeamActivity({
+                organization: req.user.organizationId,
+                actor: userId,
+                eventType: 'task_assigned',
+                targetType: 'Task',
+                targetId: newTask._id,
+                targetLabel: newTask.title,
+                workspace: targetWorkspace._id,
+                summary: `Assigned "${newTask.title}" to ${populatedTask.assignedTo?.name || 'team member'}`
+            });
+        }
 
         res.status(201).json(populatedTask);
     } catch (error) {
@@ -82,7 +133,7 @@ router.post('/', authenticate, async (req, res) => {
 router.patch('/:id/status', authenticate, async (req, res) => {
     try {
         const { status } = req.body;
-        const validStatuses = ['To Do', 'In Progress', 'Completed'];
+        const validStatuses = ['To Do', 'In Progress', 'In Review', 'Completed'];
 
         if (!validStatuses.includes(status)) {
             return res.status(400).json({ message: 'Invalid task status.' });
@@ -98,6 +149,19 @@ router.patch('/:id/status', authenticate, async (req, res) => {
             return res.status(404).json({ message: 'Task not found.' });
         }
 
+        if (status === 'Completed' && req.user.organizationId) {
+            await logTeamActivity({
+                organization: req.user.organizationId,
+                actor: req.user.id || req.user._id,
+                eventType: 'task_completed',
+                targetType: 'Task',
+                targetId: task._id,
+                targetLabel: task.title,
+                workspace: task.workspace,
+                summary: `Completed task "${task.title}"`
+            });
+        }
+
         res.json(task);
     } catch (error) {
         console.error('Update status error:', error);
@@ -108,7 +172,7 @@ router.patch('/:id/status', authenticate, async (req, res) => {
 // 4. Update Task Details (Admin or Workspace Owner Only)
 router.put('/:id', authenticate, async (req, res) => {
     try {
-        const { title, description, priority, assignedTo } = req.body;
+        const { title, description, priority, assignedTo, dueDate, estimatedHours, requiredSkills } = req.body;
         const task = await Task.findById(req.params.id);
 
         if (!task) {
@@ -133,14 +197,36 @@ router.put('/:id', authenticate, async (req, res) => {
             }
         }
 
+        const prevAssignee = task.assignedTo ? task.assignedTo.toString() : null;
         task.title = title || task.title;
         task.description = description !== undefined ? description : task.description;
         task.priority = priority || task.priority;
         task.assignedTo = validAssignee;
+        if (dueDate !== undefined) task.dueDate = dueDate ? new Date(dueDate) : null;
+        if (estimatedHours !== undefined) {
+            task.estimatedHours = estimatedHours !== '' && estimatedHours !== null ? Number(estimatedHours) : null;
+        }
+        if (requiredSkills !== undefined) {
+            task.requiredSkills = Array.isArray(requiredSkills)
+                ? requiredSkills.map((s) => String(s).trim()).filter(Boolean)
+                : String(requiredSkills).split(',').map((s) => s.trim()).filter(Boolean);
+        }
 
         await task.save();
 
         const updatedTask = await Task.findById(task._id).populate('assignedTo', 'name email');
+        if (validAssignee && validAssignee !== prevAssignee && req.user.organizationId) {
+            await logTeamActivity({
+                organization: req.user.organizationId,
+                actor: userId,
+                eventType: 'task_assigned',
+                targetType: 'Task',
+                targetId: task._id,
+                targetLabel: task.title,
+                workspace: task.workspace,
+                summary: `Assigned "${task.title}" to ${updatedTask.assignedTo?.name || 'team member'}`
+            });
+        }
         res.json(updatedTask);
     } catch (error) {
         console.error('Update task error:', error);

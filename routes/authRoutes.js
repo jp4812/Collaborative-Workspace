@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Organization = require('../models/Organization');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
+const { logTeamActivity } = require('../services/activity.service');
 // Helper: Extract domain from email (e.g., "name@company.com" -> "company.com")
 function getEmailDomain(email) {
   if (!email || !email.includes('@')) return '';
@@ -61,6 +62,18 @@ router.post('/provision', authenticate, authorizeRoles('Admin'), async (req, res
       organization: organizationId || null
     });
 
+    if (organizationId) {
+      await logTeamActivity({
+        organization: organizationId,
+        actor: req.user.id || req.user._id,
+        eventType: 'member_provisioned',
+        targetType: 'User',
+        targetId: newUser._id,
+        targetLabel: newUser.name,
+        summary: `Provisioned ${newUser.name} (${newUser.role})`
+      });
+    }
+
     return res.status(201).json({
       message: 'Account provisioned successfully.',
       user: {
@@ -97,6 +110,10 @@ router.post('/login', async (req, res) => {
     const user = await User.findOne({ email: normalizedEmail }).populate('organization');
     if (!user) {
       return res.status(401).json({ message: 'Invalid corporate credentials.' });
+    }
+
+    if (user.status === 'Deactivated') {
+      return res.status(403).json({ message: 'Your account has been deactivated. Contact your organization administrator.' });
     }
 
     // 2. Verify password

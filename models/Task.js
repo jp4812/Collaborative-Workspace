@@ -14,13 +14,26 @@ var TaskSchema = new Schema({
   },
   status: {
     type: String,
-    enum: ['To Do', 'In Progress', 'Completed'],
+    enum: ['To Do', 'In Progress', 'In Review', 'Completed'],
     default: 'To Do'
   },
   priority: {
     type: String,
     enum: ['Low', 'Medium', 'High'],
     default: 'Medium'
+  },
+  dueDate: {
+    type: Date,
+    default: null
+  },
+  estimatedHours: {
+    type: Number,
+    min: 0,
+    default: null
+  },
+  requiredSkills: {
+    type: [String],
+    default: []
   },
   workspace: {
     type: Schema.Types.ObjectId,
@@ -40,6 +53,9 @@ var TaskSchema = new Schema({
 }, {
   timestamps: true
 });
+
+TaskSchema.index({ workspace: 1, assignedTo: 1, status: 1 });
+TaskSchema.index({ assignedTo: 1, status: 1 });
 
 var Task = mongoose.model('Task', TaskSchema);
 

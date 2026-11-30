@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nexus — Team Management & Corporate Directory</title>
+    <title>Nexus — Team</title>
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
     <link rel="apple-touch-icon" sizes="192x192" href="/images/logo-192.png">
@@ -28,18 +28,6 @@
             --color-emerald-light: #d1fae5;
             --color-danger: #dc2626;
             --color-danger-light: #fef2f2;
-
-            --color-indigo-50: #f1f0fe;
-            --color-indigo-100: #e4e2fd;
-            --color-indigo-200: #cac6fb;
-            --color-indigo-300: #a69ff7;
-            --color-indigo-400: #7d72f0;
-            --color-indigo-500: #5a4de6;
-            --color-indigo-600: #3b2fd9;
-            --color-indigo-700: #2f25b8;
-            --color-indigo-800: #261f94;
-            --color-indigo-900: #1d176f;
-
             --color-ink: #14123d;
             --color-ground: #f6f6fb;
             --font-sans: 'Inter', system-ui, sans-serif;
@@ -61,15 +49,16 @@
             <circle class="nx-node" cx="28" cy="28" r="9" fill="#2de0c4" stroke="#3b2fd9" stroke-width="4"/>
             <circle class="nx-node" cx="68" cy="68" r="9" fill="#2de0c4" stroke="#3b2fd9" stroke-width="4"/>
         </svg>
-        <p class="font-display text-sm font-medium text-slate-600">Loading directory…</p>
+        <p class="font-display text-sm font-medium text-slate-600">Loading Team…</p>
     </div>
 
     <header class="nx-mobile-top">
         <a href="/dashboard.html" class="nx-brand"><img src="/images/nexus-logo.png" height="32" width="32" alt="">Nexus</a>
-        <span>Team Directory</span>
+        <span>Team</span>
         <button type="button" id="mobileMenuBtn" class="nx-icon" aria-label="Open navigation" aria-expanded="false" aria-controls="appSidebar"><i class="bi bi-list" aria-hidden="true"></i></button>
     </header>
     <button type="button" id="sidebarScrim" class="nx-sidebar-scrim" aria-label="Close navigation" tabindex="-1" hidden></button>
+
     <aside id="appSidebar" class="nx-sidebar" aria-label="Workspace navigation">
         <div class="nx-sidebar-top">
             <a href="/dashboard.html" class="nx-brand" title="Nexus overview"><img src="/images/nexus-logo.png" height="34" width="34" alt=""><span>Nexus</span></a>
@@ -79,152 +68,510 @@
         <nav id="sidebarNavigation" aria-label="Application">
             <div class="nx-nav-group">
                 <p class="nx-group-heading">General</p>
-                <a class="nx-nav-link " href="/dashboard.html" title="Overview"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Overview</span></a>
+                <a class="nx-nav-link" href="/dashboard.html" title="Overview"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Overview</span></a>
             </div>
-                <a class="nx-nav-link " href="/dashboard.html#workspace" title="Workspaces"><i class="bi bi-kanban" aria-hidden="true"></i><span>Workspaces</span></a>
+            <a class="nx-nav-link" href="/dashboard.html#workspace" title="Workspaces"><i class="bi bi-kanban" aria-hidden="true"></i><span>Workspaces</span></a>
             <div class="nx-nav-group">
                 <p class="nx-group-heading">Team</p>
-                <a class="nx-nav-link " href="/members.html" aria-current="page" title="Team Directory"><i class="bi bi-people" aria-hidden="true"></i><span>Team Directory</span></a>
+                <a class="nx-nav-link" href="/members.html" aria-current="page" title="Team"><i class="bi bi-people" aria-hidden="true"></i><span>Team Directory</span></a>
                 <a id="navAnalyticsLink" class="nx-nav-link hidden" href="/analytics.html" title="Analytics"><i class="bi bi-bar-chart" aria-hidden="true"></i><span>Analytics</span></a>
             </div>
         </nav>
         <div class="nx-account">
-            <span class="nx-account-avatar" id="userInitials" aria-hidden="true"></span>
-            <div class="nx-account-text"><strong id="userName"></strong><span id="userRoleBadge"></span></div>
+            <button type="button" id="sidebarProfileBtn" class="nx-account-btn" title="View my profile" aria-label="View my profile">
+                <span class="nx-account-avatar" id="userInitials" aria-hidden="true"></span>
+                <div class="nx-account-text"><strong id="userName"></strong><span id="userRoleBadge"></span></div>
+            </button>
             <button id="logoutBtn" type="button" class="nx-nav-icon" title="Log out" aria-label="Log out"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></button>
         </div>
     </aside>
 
-    <main class="nx-main nx-secondary">
+    <main class="nx-main nx-secondary space-y-4">
 
-        <!-- Header Section -->
-        <div class="card flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <!-- Clean Borderless Page Header -->
+        <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <div>
-                <h1 class="page-heading">Team Directory</h1>
-                <p class="page-subheading">Find teammates and see their workspace memberships.</p>
+                <h1 class="font-display text-2xl font-semibold tracking-tight text-ink">Team</h1>
+                <p class="text-xs text-slate-500 mt-0.5">Manage your people and their work.</p>
             </div>
 
-            <!-- Admin Provision Button -->
-            <div id="adminActionWrapper" class="hidden">
-                <button id="openProvisionModalBtn" class="btn btn-purple flex items-center gap-1.5">
-                    <i class="bi bi-person-plus-fill"></i>
-                    Provision Employee
-                </button>
-            </div>
-        </div>
-
-        <!-- Stat Counter Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 nx-directory-metrics">
-            <div class="card-sm flex items-center justify-between">
-                <div>
-                    <span class="section-heading mb-0">Team members</span>
-                    <div class="text-2xl font-extrabold text-gray-900 mt-1" id="statTotalUsers">0</div>
-                </div>
-                <div
-                    class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-                    <i class="bi bi-people-fill text-lg"></i>
-                </div>
-            </div>
-
-            <div class="card-sm flex items-center justify-between">
-                <div>
-                    <span class="section-heading mb-0">Employees</span>
-                    <div class="text-2xl font-extrabold text-emerald-600 mt-1" id="statEmployees">0</div>
-                </div>
-                <div
-                    class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                    <i class="bi bi-briefcase-fill text-lg"></i>
-                </div>
-            </div>
-
-            <div class="card-sm flex items-center justify-between">
-                <div>
-                    <span class="section-heading mb-0">Administrators</span>
-                    <div class="text-2xl font-extrabold text-purple-600 mt-1" id="statAdmins">0</div>
-                </div>
-                <div
-                    class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-                    <i class="bi bi-shield-lock-fill text-lg"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- Filter & Search Controls Bar -->
-        <div
-            class="card flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between member-filter-bar">
-            <!-- Search Bar -->
-            <div class="relative w-full sm:w-80">
-                <input type="text" id="memberSearchInput" aria-label="Search team members" placeholder="Search by name or corporate email..."
-                    class="form-input pl-9 w-full">
-                <i class="bi bi-search text-gray-400 absolute left-3 top-2.5"></i>
-            </div>
-
-            <!-- Role Filter -->
-            <div class="flex items-center justify-between sm:justify-start space-x-3 w-full sm:w-auto">
-                <label for="roleFilterSelect" class="form-label mb-0 text-sm whitespace-nowrap">Role:</label>
-                <select id="roleFilterSelect" class="form-select w-full sm:w-auto">
-                    <option value="ALL">All Roles</option>
-                    <option value="Member">Members (@emp.nexus.in)</option>
-                    <option value="Admin">Administrators (@admin.nexus.in)</option>
-                </select>
-            </div>
-        </div>
-
-        <!-- Directory Cards Grid -->
-        <div id="directoryGrid" class="nx-table-wrap" role="region" aria-label="Team directory results" tabindex="0">
-            <div class="col-span-full py-12 text-center text-gray-400">Loading corporate directory...</div>
-        </div>
-
-    </main>
-
-    <!-- Provision Employee Modal (Admin Only) -->
-    <div id="provisionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="provisionHeading">
-        <div class="modal-box max-w-md w-full space-y-4">
-            <div class="modal-header">
-                <h3 id="provisionHeading" class="modal-title">Provision corporate account</h3>
-                <button id="closeProvisionModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
-            </div>
-
-            <form id="modalProvisionForm" class="space-y-3">
-                <div>
-                    <label class="form-label-regular">Full Name</label>
-                    <input type="text" id="modalEmpName" required class="form-input form-input-purple"
-                        placeholder="e.g. Ananya Singh">
-                </div>
-
-                <div>
-                    <label class="form-label-regular">Account Role</label>
-                    <select id="modalEmpRole" class="form-select">
-                        <option value="Member" selected>Corporate Member (@emp.nexus.in)</option>
-                        <option value="Admin">Root Administrator (@admin.nexus.in)</option>
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Self Availability Quick Switcher -->
+                <div class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
+                    <span id="myAvailDot" class="nx-avail-dot nx-avail-Available"></span>
+                    <label for="myAvailabilitySelect" class="sr-only">My availability</label>
+                    <select id="myAvailabilitySelect" class="bg-transparent font-medium text-ink outline-none cursor-pointer">
+                        <option value="Available">Available</option>
+                        <option value="Busy">Busy</option>
+                        <option value="Focus Mode">Focus Mode</option>
+                        <option value="On Leave">On Leave</option>
                     </select>
                 </div>
 
-                <div>
-                    <label class="form-label-regular">Corporate Email</label>
-                    <input type="email" id="modalEmpEmail" required class="form-input form-input-purple"
-                        placeholder="ananya.singh@emp.nexus.in">
-                    <p class="text-[11px] text-gray-400 mt-1" id="domainHint">Must end with @emp.nexus.in</p>
-                </div>
-
-                <div>
-                    <label class="form-label-regular">Temporary Initial Password</label>
-                    <input type="password" id="modalEmpPassword" required class="form-input form-input-purple"
-                        placeholder="••••••••">
-                </div>
-
-                <div class="pt-2">
-                    <button type="submit" class="btn btn-purple w-full py-2.5">
-                        Provision Identity
+                <!-- Admin Invite Button -->
+                <div id="adminActionWrapper" class="hidden">
+                    <button type="button" id="openInviteModalBtn" class="btn btn-primary text-xs px-3.5 py-2 inline-flex items-center gap-1.5">
+                        <i class="bi bi-person-plus"></i> Invite Member
                     </button>
                 </div>
-            </form>
+            </div>
+        </header>
 
-            <p id="modalMsg" class="text-xs text-center hidden font-medium"></p>
+        <!-- Compact Horizontal Statistics Strip -->
+        <section aria-label="Team overview metrics" class="flex flex-wrap items-center rounded-lg border border-slate-200/80 bg-white divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 text-xs">
+            <div class="px-4 py-2 flex items-baseline gap-2">
+                <span class="text-slate-500">Total</span>
+                <span id="kpiTotalMembers" class="font-semibold text-ink tabular-nums">—</span>
+            </div>
+            <div class="px-4 py-2 flex items-baseline gap-2">
+                <span class="text-slate-500">Active</span>
+                <span id="kpiActiveEmployees" class="font-semibold text-ink tabular-nums">—</span>
+            </div>
+            <div class="px-4 py-2 flex items-baseline gap-2">
+                <span class="text-slate-500">Available now</span>
+                <span id="kpiAvailableEmployees" class="font-semibold text-emerald-600 tabular-nums">—</span>
+            </div>
+            <div class="px-4 py-2 flex items-baseline gap-2">
+                <span class="text-slate-500">Departments</span>
+                <span id="kpiTotalDepartments" class="font-semibold text-ink tabular-nums">—</span>
+            </div>
+            <div class="px-4 py-2 flex items-baseline gap-2">
+                <span class="text-slate-500">Pending invites</span>
+                <span id="kpiPendingInvites" class="font-semibold text-amber-600 tabular-nums">—</span>
+            </div>
+        </section>
+
+        <!-- Minimal Linear/Notion-style Navigation Tabs -->
+        <div class="nx-hub-tabs" role="tablist" aria-label="Team sections">
+            <button type="button" class="nx-hub-tab" role="tab" data-tab="members" aria-selected="true">
+                <i class="bi bi-people text-xs"></i> Members
+            </button>
+            <button type="button" class="nx-hub-tab" role="tab" data-tab="departments" aria-selected="false">
+                <i class="bi bi-diagram-3 text-xs"></i> Departments
+            </button>
+            <button type="button" id="tabBtnWorkload" class="nx-hub-tab hidden" role="tab" data-tab="workload" aria-selected="false">
+                <i class="bi bi-bar-chart-steps text-xs"></i> Workload
+            </button>
+            <button type="button" id="tabBtnInvitations" class="nx-hub-tab hidden" role="tab" data-tab="invitations" aria-selected="false">
+                <i class="bi bi-envelope text-xs"></i> Invitations
+            </button>
+            <button type="button" class="nx-hub-tab" role="tab" data-tab="activity" aria-selected="false">
+                <i class="bi bi-clock-history text-xs"></i> Activity
+            </button>
+            <button type="button" class="nx-hub-tab" role="tab" data-tab="announcements" aria-selected="false">
+                <i class="bi bi-megaphone text-xs"></i> Announcements
+            </button>
+        </div>
+
+        <!-- ==================== TAB 1: MEMBERS ==================== -->
+        <section id="panel-members" class="nx-tab-panel space-y-3" role="tabpanel">
+            <!-- Single-Row Compact Toolbar -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative w-full sm:w-[300px]">
+                        <i class="bi bi-search text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input id="memberSearchInput" type="text" placeholder="Search name, email, role, skill…" class="form-input pl-8 text-xs w-full bg-white">
+                    </div>
+
+                    <!-- Filter Popover Trigger -->
+                    <div class="relative" id="memberFilterPopoverWrap">
+                        <button type="button" id="toggleFilterPopoverBtn" aria-expanded="false" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300 transition">
+                            <i class="bi bi-funnel text-xs text-slate-500"></i>
+                            <span>Filter</span>
+                            <span id="activeFilterCount" class="hidden rounded-full bg-indigo-50 px-1.5 py-0.2 text-[10px] font-semibold text-primary">0</span>
+                        </button>
+
+                        <div id="memberFilterPopover" class="nx-filter-popover hidden space-y-3">
+                            <div>
+                                <label for="filterDeptSelect" class="block text-[11px] font-medium text-slate-500 mb-1">Department</label>
+                                <select id="filterDeptSelect" class="form-select text-xs w-full">
+                                    <option value="ALL">All Departments</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="filterRoleSelect" class="block text-[11px] font-medium text-slate-500 mb-1">Organization Role</label>
+                                <select id="filterRoleSelect" class="form-select text-xs w-full">
+                                    <option value="ALL">All Roles</option>
+                                    <option value="Admin">Admin</option>
+                                    <option value="Member">Member</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="filterAvailSelect" class="block text-[11px] font-medium text-slate-500 mb-1">Availability</label>
+                                <select id="filterAvailSelect" class="form-select text-xs w-full">
+                                    <option value="ALL">All Availability</option>
+                                    <option value="Available">Available</option>
+                                    <option value="Busy">Busy</option>
+                                    <option value="Focus Mode">Focus Mode</option>
+                                    <option value="On Leave">On Leave</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sort Dropdown -->
+                    <select id="sortMembersSelect" aria-label="Sort members" class="form-select text-xs bg-white">
+                        <option value="name:asc">Sort: Name (A–Z)</option>
+                        <option value="joiningDate:desc">Sort: Newest joined</option>
+                        <option value="activeTasks:desc">Sort: Most active tasks</option>
+                        <option value="activeTasks:asc">Sort: Fewest active tasks</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center gap-3 text-xs">
+                    <span id="membersMatchCount" class="text-slate-500"></span>
+                    <button type="button" id="clearMemberFiltersBtn" class="hidden text-xs font-medium text-primary hover:underline">
+                        Clear filters
+                    </button>
+                </div>
+            </div>
+
+            <!-- Active Filter Chips -->
+            <div id="activeFilterChips" class="hidden flex flex-wrap items-center gap-1.5"></div>
+
+            <!-- Simplified 7-Column Employee Table -->
+            <div id="membersTableContainer" class="overflow-x-auto rounded-lg border border-slate-200/80 bg-white"></div>
+
+            <div id="membersPagination" class="flex items-center justify-between text-xs text-slate-500 pt-1 hidden">
+                <span id="membersPageInfo"></span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" id="membersPrevBtn" class="btn btn-secondary text-xs px-2.5 py-1">Previous</button>
+                    <button type="button" id="membersNextBtn" class="btn btn-secondary text-xs px-2.5 py-1">Next</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: DEPARTMENTS & HIERARCHY ==================== -->
+        <section id="panel-departments" class="nx-tab-panel space-y-3 hidden" role="tabpanel">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-white text-xs font-medium">
+                    <button type="button" id="deptViewCardsBtn" class="px-3 py-1 rounded-md bg-slate-100 text-ink">Departments</button>
+                    <button type="button" id="deptViewHierarchyBtn" class="px-3 py-1 rounded-md text-slate-500 hover:text-ink">Org Hierarchy</button>
+                </div>
+                <div id="deptAdminBtns" class="hidden flex items-center gap-2">
+                    <button type="button" id="openDesignationsModalBtn" class="btn btn-secondary text-xs px-3 py-1.5">
+                        <i class="bi bi-award text-xs"></i> Designations
+                    </button>
+                    <button type="button" id="openNewDeptModalBtn" class="btn btn-primary text-xs px-3 py-1.5">
+                        <i class="bi bi-plus-lg text-xs"></i> New Department
+                    </button>
+                </div>
+            </div>
+
+            <div id="departmentsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            <div id="hierarchyContainer" class="hidden space-y-3"></div>
+        </section>
+
+        <!-- ==================== TAB 3: WORKLOAD (ADMIN) ==================== -->
+        <section id="panel-workload" class="nx-tab-panel space-y-3 hidden" role="tabpanel">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="wlDeptFilter" aria-label="Filter workload by department" class="form-select text-xs bg-white">
+                        <option value="ALL">All Departments</option>
+                    </select>
+                    <select id="wlWorkspaceFilter" aria-label="Filter workload by workspace" class="form-select text-xs bg-white">
+                        <option value="ALL">All Workspaces</option>
+                    </select>
+                    <select id="wlPriorityFilter" aria-label="Filter workload by priority" class="form-select text-xs bg-white">
+                        <option value="ALL">All Priorities</option>
+                        <option value="High">High Priority</option>
+                        <option value="Medium">Medium Priority</option>
+                        <option value="Low">Low Priority</option>
+                    </select>
+                    <select id="wlAvailFilter" aria-label="Filter workload by availability" class="form-select text-xs bg-white">
+                        <option value="ALL">All Availability</option>
+                        <option value="Available">Available</option>
+                        <option value="Busy">Busy</option>
+                        <option value="Focus Mode">Focus Mode</option>
+                        <option value="On Leave">On Leave</option>
+                    </select>
+                    <select id="wlSortSelect" aria-label="Sort workload" class="form-select text-xs bg-white">
+                        <option value="activeTasks:desc">Sort: Most Active Tasks</option>
+                        <option value="activeTasks:asc">Sort: Fewest Active Tasks</option>
+                        <option value="estimatedHours:desc">Sort: Highest Est. Hours</option>
+                    </select>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-slate-400"></span> To Do</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-indigo-600"></span> In Progress</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-purple-500"></span> In Review</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-rose-500"></span> Overdue</span>
+                </div>
+            </div>
+
+            <div id="workloadList" class="divide-y divide-slate-100 rounded-lg border border-slate-200/80 bg-white"></div>
+        </section>
+
+        <!-- ==================== TAB 4: INVITATIONS (ADMIN) ==================== -->
+        <section id="panel-invitations" class="nx-tab-panel space-y-3 hidden" role="tabpanel">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <select id="invStatusFilter" aria-label="Filter invitations by status" class="form-select text-xs bg-white">
+                    <option value="ALL">All Statuses</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Accepted">Accepted</option>
+                    <option value="Expired">Expired</option>
+                    <option value="Revoked">Revoked</option>
+                </select>
+                <button type="button" id="invTabInviteBtn" class="btn btn-primary text-xs px-3 py-1.5">
+                    <i class="bi bi-envelope-plus text-xs"></i> Send Invitation
+                </button>
+            </div>
+            <div id="invitationsTableContainer" class="overflow-x-auto rounded-lg border border-slate-200/80 bg-white"></div>
+        </section>
+
+        <!-- ==================== TAB 5: ACTIVITY TIMELINE ==================== -->
+        <section id="panel-activity" class="nx-tab-panel space-y-3 hidden" role="tabpanel">
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="actEmployeeFilter" aria-label="Filter activity by employee" class="form-select text-xs bg-white">
+                    <option value="ALL">All Employees</option>
+                </select>
+                <select id="actTypeFilter" aria-label="Filter activity by event type" class="form-select text-xs bg-white">
+                    <option value="ALL">All Events</option>
+                    <option value="member_joined">Member Joined</option>
+                    <option value="member_invited">Member Invited</option>
+                    <option value="member_provisioned">Member Provisioned</option>
+                    <option value="department_assigned">Department Assigned</option>
+                    <option value="designation_updated">Designation Updated</option>
+                    <option value="workspace_membership_changed">Workspace Membership</option>
+                    <option value="task_assigned">Task Assigned</option>
+                    <option value="task_completed">Task Completed</option>
+                    <option value="announcement_published">Announcement Published</option>
+                </select>
+                <input type="date" id="actFromDate" aria-label="From date" class="form-input text-xs bg-white">
+                <input type="date" id="actToDate" aria-label="To date" class="form-input text-xs bg-white">
+            </div>
+            <div id="activityTimelineList" class="divide-y divide-slate-100 rounded-lg border border-slate-200/80 bg-white"></div>
+        </section>
+
+        <!-- ==================== TAB 6: ANNOUNCEMENTS ==================== -->
+        <section id="panel-announcements" class="nx-tab-panel space-y-3 hidden" role="tabpanel">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                    <input type="checkbox" id="annUnreadOnly" class="rounded border-slate-300 text-primary"> Unread only
+                </label>
+                <button type="button" id="openNewAnnouncementBtn" class="hidden btn btn-primary text-xs px-3 py-1.5">
+                    <i class="bi bi-megaphone text-xs"></i> New Announcement
+                </button>
+            </div>
+            <div id="announcementsList" class="divide-y divide-slate-100 rounded-lg border border-slate-200/80 bg-white"></div>
+        </section>
+
+    </main>
+
+    <!-- ==================== RIGHT-SIDE EMPLOYEE PROFILE DRAWER ==================== -->
+    <div id="profileDrawerBackdrop" class="nx-drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="drawerEmpName">
+        <aside class="nx-drawer flex flex-col">
+            <div class="nx-drawer-header px-6 pt-5 pb-0">
+                <div class="flex items-start justify-between gap-3 pb-4">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div id="drawerAvatar" class="h-[52px] w-[52px] rounded-full bg-indigo-50 text-indigo-700 font-semibold flex items-center justify-center text-base shrink-0 overflow-hidden"></div>
+                        <div class="min-w-0">
+                            <h2 id="drawerEmpName" class="font-display text-[21px] font-semibold leading-tight text-ink truncate">Employee</h2>
+                            <p id="drawerEmpEmail" class="text-[12.5px] text-slate-500 truncate mt-0.5"></p>
+                            <div class="mt-2 flex flex-wrap items-center gap-1.5" id="drawerBadges"></div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" id="drawerEditToggleBtn" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:text-ink transition duration-150">
+                            <i class="bi bi-pencil text-[11px]"></i> <span>Edit</span>
+                        </button>
+                        <button type="button" id="closeProfileDrawerBtn" class="btn-close" aria-label="Close profile"><i class="bi bi-x-lg"></i></button>
+                    </div>
+                </div>
+
+                <!-- Drawer Underline Tabs -->
+                <div id="drawerTabsBar" class="nx-hub-tabs border-b-0 -mx-1" role="tablist" aria-label="Employee profile sections">
+                    <button type="button" class="nx-hub-tab" role="tab" data-drawer-tab="overview" aria-selected="true">Overview</button>
+                    <button type="button" class="nx-hub-tab" role="tab" data-drawer-tab="tasks" aria-selected="false">Tasks</button>
+                    <button type="button" class="nx-hub-tab" role="tab" data-drawer-tab="activity" aria-selected="false">Activity</button>
+                </div>
+            </div>
+
+            <div id="drawerBody" class="px-6 py-5 text-[13.5px] flex-1"></div>
+        </aside>
+    </div>
+
+    <!-- ==================== INVITE / PROVISION MODAL (ADMIN) ==================== -->
+    <div id="inviteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
+        <div class="modal-box max-w-md w-full space-y-4">
+            <div class="modal-header">
+                <h3 id="inviteModalTitle" class="modal-title">Invite Team Member</h3>
+                <button type="button" id="closeInviteModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+            </div>
+
+            <div class="inline-flex w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-semibold">
+                <button type="button" id="modeInviteTab" class="flex-1 py-1.5 rounded-md bg-white text-ink shadow-xs">Email Invitation</button>
+                <button type="button" id="modeProvisionTab" class="flex-1 py-1.5 rounded-md text-slate-500">Direct Provision</button>
+            </div>
+
+            <form id="inviteMemberForm" class="space-y-3">
+                <div id="provisionNameGroup" class="hidden">
+                    <label class="form-label-regular">Full Name</label>
+                    <input type="text" id="invEmpName" class="form-input w-full" placeholder="e.g. Ananya Singh">
+                </div>
+                <div>
+                    <label class="form-label-regular">Corporate Email</label>
+                    <input type="email" id="invEmpEmail" required class="form-input w-full" placeholder="teammate@company.com">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="form-label-regular">Organization Role</label>
+                        <select id="invEmpRole" class="form-select w-full">
+                            <option value="Member" selected>Member</option>
+                            <option value="Admin">Admin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label-regular">Department</label>
+                        <select id="invEmpDept" class="form-select w-full">
+                            <option value="">None</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="invDesigGroup">
+                    <label class="form-label-regular">Designation</label>
+                    <select id="invEmpDesig" class="form-select w-full">
+                        <option value="">None</option>
+                    </select>
+                </div>
+                <div id="provisionPasswordGroup" class="hidden">
+                    <label class="form-label-regular">Temporary Password</label>
+                    <input type="password" id="invEmpPassword" class="form-input w-full" placeholder="Minimum 8 characters">
+                </div>
+                <button type="submit" id="invSubmitBtn" class="btn btn-primary w-full py-2.5">Send Invitation</button>
+            </form>
+            <p id="inviteModalMsg" class="text-xs text-center hidden font-medium"></p>
         </div>
     </div>
 
-    <!-- Footer -->
+    <!-- ==================== DEPARTMENT MODAL (ADMIN) ==================== -->
+    <div id="deptModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deptModalTitle">
+        <div class="modal-box max-w-md w-full space-y-4">
+            <div class="modal-header">
+                <h3 id="deptModalTitle" class="modal-title">New Department</h3>
+                <button type="button" id="closeDeptModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <form id="deptForm" class="space-y-3">
+                <input type="hidden" id="editDeptId">
+                <div>
+                    <label class="form-label-regular">Department Name</label>
+                    <input type="text" id="deptNameInput" required class="form-input w-full" placeholder="e.g. Engineering">
+                </div>
+                <div>
+                    <label class="form-label-regular">Description</label>
+                    <textarea id="deptDescInput" rows="2" class="form-textarea w-full" placeholder="Focus area or responsibilities…"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="form-label-regular">Icon</label>
+                        <select id="deptIconInput" class="form-select w-full">
+                            <option value="bi-code-slash">Engineering</option>
+                            <option value="bi-palette">Design</option>
+                            <option value="bi-megaphone">Marketing</option>
+                            <option value="bi-gear">Operations</option>
+                            <option value="bi-people">Human Resources</option>
+                            <option value="bi-diagram-3">General</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label-regular">Color</label>
+                        <input type="color" id="deptColorInput" value="#3b2fd9" class="h-9 w-full rounded-lg border border-slate-200 cursor-pointer">
+                    </div>
+                </div>
+                <div>
+                    <label class="form-label-regular">Department Manager</label>
+                    <select id="deptManagerInput" class="form-select w-full">
+                        <option value="">Unassigned</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary w-full py-2">Save Department</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== DEPARTMENT DETAIL MODAL ==================== -->
+    <div id="deptDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deptDetailTitle">
+        <div class="modal-box max-w-xl w-full space-y-4">
+            <div class="modal-header">
+                <h3 id="deptDetailTitle" class="modal-title">Department Details</h3>
+                <button type="button" id="closeDeptDetailBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div id="deptDetailBody" class="space-y-4 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- ==================== DESIGNATIONS MODAL (ADMIN) ==================== -->
+    <div id="designationsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="desigModalTitle">
+        <div class="modal-box max-w-md w-full space-y-4">
+            <div class="modal-header">
+                <h3 id="desigModalTitle" class="modal-title">Organization Designations</h3>
+                <button type="button" id="closeDesignationsModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <form id="addDesigForm" class="flex gap-2">
+                <input type="text" id="newDesigTitle" required placeholder="New designation title…" class="form-input flex-1 text-xs">
+                <button type="submit" class="btn btn-primary text-xs px-3">Add</button>
+            </form>
+            <div id="designationsList" class="divide-y divide-slate-100 max-h-64 overflow-y-auto text-xs"></div>
+        </div>
+    </div>
+
+    <!-- ==================== ANNOUNCEMENT COMPOSER MODAL (ADMIN) ==================== -->
+    <div id="announcementModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="annModalTitle">
+        <div class="modal-box max-w-lg w-full space-y-4">
+            <div class="modal-header">
+                <h3 id="annModalTitle" class="modal-title">Publish Announcement</h3>
+                <button type="button" id="closeAnnModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <form id="announcementForm" class="space-y-3">
+                <div>
+                    <label class="form-label-regular">Title</label>
+                    <input type="text" id="annTitle" required class="form-input w-full" placeholder="Announcement headline…">
+                </div>
+                <div>
+                    <label class="form-label-regular">Content</label>
+                    <textarea id="annContent" rows="4" required class="form-textarea w-full" placeholder="Write your update for the team…"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="form-label-regular">Audience</label>
+                        <select id="annAudience" class="form-select w-full">
+                            <option value="organization">Organization-wide</option>
+                            <option value="department">Specific Department</option>
+                            <option value="workspace">Specific Workspace</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label-regular">Priority</label>
+                        <select id="annPriority" class="form-select w-full">
+                            <option value="Normal">Normal</option>
+                            <option value="Important">Important</option>
+                            <option value="Urgent">Urgent</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="annTargetDeptWrap" class="hidden">
+                    <label class="form-label-regular">Target Department</label>
+                    <select id="annTargetDept" class="form-select w-full"></select>
+                </div>
+                <div id="annTargetWsWrap" class="hidden">
+                    <label class="form-label-regular">Target Workspace</label>
+                    <select id="annTargetWs" class="form-select w-full"></select>
+                </div>
+                <div class="flex flex-wrap gap-4 pt-1 text-xs">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" id="annPinned"> Pin to top
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" id="annAckReq"> Require acknowledgment
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-primary w-full py-2.5">Publish Announcement</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="/js/form-errors.js"></script>
     <script src="/js/navbar.js"></script>
     <script src="/js/members.js"></script>
 </body>

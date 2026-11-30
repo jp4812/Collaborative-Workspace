@@ -147,3 +147,179 @@ select.is-invalid:focus {
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
 }
+
+/* ==========================================================================
+   Team Management Hub: Tabs, Profile Drawer, Stacked Bars & Dropdowns
+   ========================================================================== */
+.nx-hub-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid #e2e8f0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nx-hub-tabs::-webkit-scrollbar {
+  display: none;
+}
+.nx-hub-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #64748b;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 150ms ease, border-color 150ms ease;
+  cursor: pointer;
+}
+.nx-hub-tab:hover {
+  color: #14123d;
+}
+.nx-hub-tab[aria-selected="true"] {
+  color: #3b2fd9;
+  font-weight: 600;
+  border-bottom-color: #3b2fd9;
+}
+
+.nx-filter-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 45;
+  width: 264px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.625rem;
+  padding: 0.875rem;
+  box-shadow: 0 10px 25px -6px rgba(20, 18, 61, 0.14);
+  animation: nx-tab-fade 150ms ease-out both;
+}
+
+.nx-members-table tbody tr {
+  height: 58px;
+  transition: background-color 150ms ease;
+}
+.nx-members-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.nx-tab-panel {
+  animation: nx-tab-fade 180ms ease-out both;
+}
+@keyframes nx-tab-fade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.nx-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(20, 18, 61, 0.35);
+  backdrop-filter: blur(2px);
+  display: flex;
+  justify-content: flex-end;
+  transition: opacity 200ms ease;
+}
+.nx-drawer-backdrop.hidden {
+  display: none;
+}
+.nx-drawer {
+  width: 100%;
+  max-width: 540px;
+  height: 100%;
+  background: #ffffff;
+  border-left: 1px solid #e2e8f0;
+  box-shadow: -12px 0 32px rgba(20, 18, 61, 0.12);
+  overflow-y: auto;
+  overflow-x: hidden;
+  animation: nx-drawer-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.nx-drawer-header {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+.nx-drawer-panel {
+  animation: nx-drawer-tab 150ms ease-out both;
+}
+@keyframes nx-drawer-tab {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes nx-drawer-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.nx-action-menu {
+  position: relative;
+  display: inline-block;
+}
+.nx-action-dropdown {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 0.25rem;
+  min-width: 190px;
+  z-index: 40;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.35rem;
+  box-shadow: 0 10px 25px -5px rgba(20, 18, 61, 0.14);
+  animation: nx-tab-fade 150ms ease-out both;
+}
+.nx-action-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #334155;
+  border-radius: 0.5rem;
+  text-align: left;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.nx-action-item:hover {
+  background: #f1f0fe;
+  color: #3b2fd9;
+}
+.nx-action-item.danger:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.nx-progress-bar {
+  transition: width 250ms ease;
+}
+
+.nx-avail-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.nx-avail-Available { background: #10b981; }
+.nx-avail-Busy { background: #f59e0b; }
+.nx-avail-Focus { background: #6366f1; }
+.nx-avail-Leave { background: #94a3b8; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-tab-panel,
+  .nx-drawer,
+  .nx-action-dropdown,
+  .nx-progress-bar {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -60,6 +60,17 @@ let dialogTrigger;
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && !scrim.hidden) setMobileOpen(false, true);
     });
+
+    const profileBtn = document.getElementById('sidebarProfileBtn');
+    profileBtn?.addEventListener('click', () => {
+        const uid = profile.id || profile._id;
+        if (typeof window.openProfileDrawer === 'function' && uid) {
+            if (compact.matches && !scrim.hidden) setMobileOpen(false);
+            window.openProfileDrawer(uid, false);
+        } else {
+            window.location.href = '/members.html?profile=me';
+        }
+    });
 })();
 
 function showAppDialog(dialog, focusSelector, trigger = document.activeElement) {

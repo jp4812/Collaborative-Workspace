@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus — Accept Invitation</title>
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Space+Grotesk:wght@500..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body class="min-h-screen bg-[#f6f6fb] font-sans text-[#14123d] flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl border border-indigo-100 bg-white p-8 shadow-xl shadow-indigo-950/5">
+        <div class="mb-6 flex items-center gap-3">
+            <img src="/images/nexus-logo.png" alt="Nexus" class="h-10 w-10 rounded-xl">
+            <span class="font-display text-2xl font-semibold tracking-tight">Nexus</span>
+        </div>
+
+        <div id="inviteLoading" class="py-8 text-center text-sm text-slate-500">
+            Verifying your invitation…
+        </div>
+
+        <div id="inviteErrorBox" class="hidden rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <p id="inviteErrorMsg" class="font-medium"></p>
+            <a href="/signin.html" class="mt-3 inline-block font-semibold text-[#3b2fd9] hover:underline">Go to Sign In</a>
+        </div>
+
+        <form id="acceptInviteForm" class="hidden space-y-4" novalidate>
+            <div>
+                <h1 class="font-display text-2xl font-semibold tracking-tight">Join <span id="invOrgName">Organization</span></h1>
+                <p class="mt-1 text-sm text-slate-600">Complete your profile to activate your workspace account.</p>
+            </div>
+
+            <div class="rounded-xl border border-indigo-100 bg-[#f1f0fe]/60 p-3 text-xs text-slate-700 space-y-1">
+                <div><strong>Email:</strong> <span id="invEmail"></span></div>
+                <div><strong>Role:</strong> <span id="invRole"></span></div>
+                <div id="invDeptRow" class="hidden"><strong>Department:</strong> <span id="invDept"></span></div>
+                <div id="invDesigRow" class="hidden"><strong>Designation:</strong> <span id="invDesig"></span></div>
+            </div>
+
+            <div id="formErrAlert" class="hidden rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"></div>
+            <div id="formOkAlert" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"></div>
+
+            <div>
+                <label for="accName" class="mb-1.5 block text-sm font-semibold text-slate-700">Full name</label>
+                <input id="accName" type="text" required placeholder="e.g. Ananya Singh" class="form-input w-full">
+            </div>
+
+            <div>
+                <label for="accPassword" class="mb-1.5 block text-sm font-semibold text-slate-700">Create password</label>
+                <input id="accPassword" type="password" required minlength="8" placeholder="At least 8 characters" class="form-input w-full">
+            </div>
+
+            <button type="submit" id="accSubmitBtn" class="btn btn-primary w-full py-2.5">
+                Activate Account & Join
+            </button>
+        </form>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const params = new URLSearchParams(window.location.search);
+            const token = params.get('token');
+            const loading = document.getElementById('inviteLoading');
+            const errBox = document.getElementById('inviteErrorBox');
+            const errMsg = document.getElementById('inviteErrorMsg');
+            const form = document.getElementById('acceptInviteForm');
+
+            if (!token) {
+                loading.classList.add('hidden');
+                errBox.classList.remove('hidden');
+                errMsg.textContent = 'Missing invitation token.';
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/invitations/accept/' + encodeURIComponent(token));
+                const data = await res.json();
+                loading.classList.add('hidden');
+
+                if (!res.ok) {
+                    errBox.classList.remove('hidden');
+                    errMsg.textContent = data.message || 'Invalid or expired invitation.';
+                    return;
+                }
+
+                document.getElementById('invOrgName').textContent = data.organizationName || 'Nexus';
+                document.getElementById('invEmail').textContent = data.email;
+                document.getElementById('invRole').textContent = data.role;
+                if (data.departmentName) {
+                    document.getElementById('invDept').textContent = data.departmentName;
+                    document.getElementById('invDeptRow').classList.remove('hidden');
+                }
+                if (data.designationTitle) {
+                    document.getElementById('invDesig').textContent = data.designationTitle;
+                    document.getElementById('invDesigRow').classList.remove('hidden');
+                }
+                form.classList.remove('hidden');
+            } catch {
+                loading.classList.add('hidden');
+                errBox.classList.remove('hidden');
+                errMsg.textContent = 'Unable to verify invitation right now.';
+            }
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const name = document.getElementById('accName').value.trim();
+                const password = document.getElementById('accPassword').value;
+                const alertErr = document.getElementById('formErrAlert');
+                const alertOk = document.getElementById('formOkAlert');
+                const btn = document.getElementById('accSubmitBtn');
+
+                alertErr.classList.add('hidden');
+                if (!name || password.length < 8) {
+                    alertErr.textContent = 'Please enter your full name and a password of at least 8 characters.';
+                    alertErr.classList.remove('hidden');
+                    return;
+                }
+
+                btn.disabled = true;
+                btn.textContent = 'Activating…';
+                try {
+                    const res = await fetch('/api/invitations/accept', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ token, name, password })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        alertErr.textContent = data.message || 'Could not activate account.';
+                        alertErr.classList.remove('hidden');
+                        btn.disabled = false;
+                        btn.textContent = 'Activate Account & Join';
+                        return;
+                    }
+                    alertOk.textContent = 'Account activated! Redirecting to sign in…';
+                    alertOk.classList.remove('hidden');
+                    setTimeout(() => { window.location.href = '/signin.html'; }, 1500);
+                } catch {
+                    alertErr.textContent = 'Network error. Please try again.';
+                    alertErr.classList.remove('hidden');
+                    btn.disabled = false;
+                    btn.textContent = 'Activate Account & Join';
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>
