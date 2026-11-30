@@ -16,6 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/signin-panel.css">
     <style type="text/tailwindcss">
         @theme {
             --color-primary: #3b2fd9;
@@ -57,43 +58,60 @@
 
     <div class="flex min-h-screen">
 
-        <!-- Brand panel (desktop only) -->
-        <aside
-            class="relative hidden w-[44%] max-w-[640px] flex-col justify-between overflow-hidden bg-brand p-12 text-white lg:flex">
-            <!-- Decorative node network -->
-            <svg class="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 500 800"
-                preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <g stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" fill="none">
-                    <path d="M60 520 L180 440 L300 500 L420 400 L440 560 L300 500" />
-                    <path d="M180 440 L160 620 L300 700 L440 560" />
-                    <path d="M160 620 L60 520" />
-                    <path d="M300 500 L300 700" />
-                    <path d="M420 400 L360 300 L220 330 L180 440" />
-                </g>
-                <g fill="#ffffff" fill-opacity="0.2">
-                    <circle cx="60" cy="520" r="7" />
-                    <circle cx="180" cy="440" r="9" />
-                    <circle cx="420" cy="400" r="7" />
-                    <circle cx="440" cy="560" r="9" />
-                    <circle cx="160" cy="620" r="7" />
-                    <circle cx="300" cy="700" r="9" />
-                    <circle cx="360" cy="300" r="7" />
-                    <circle cx="220" cy="330" r="7" />
-                </g>
-                <circle cx="300" cy="500" r="11" fill="#2de0c4" />
-            </svg>
+        <aside class="signin-brand hidden w-[44%] max-w-[640px] flex-col lg:flex" aria-labelledby="signin-brand-title">
+            <div class="signin-brand-content">
+                <h2 id="signin-brand-title">Great work starts with great teams.</h2>
+                <p>Your people, projects and progress. Together in one place.</p>
 
-            <div class="relative flex items-center gap-3">
-                <img src="/images/nexus-logo.png" alt="Nexus" class="h-11 w-11 rounded-xl">
-                <span class="font-display text-3xl font-semibold tracking-tight">Nexus</span>
+                <svg class="signin-scene" viewBox="10 22 480 268" aria-hidden="true">
+                    <defs>
+                        <filter id="signin-night-ink" color-interpolation-filters="sRGB">
+                            <!-- Convert the shared character art to a blue-tinted ink wash. -->
+                            <feColorMatrix type="matrix" values="
+                                .14 .60 .15 0 .08
+                                .14 .62 .16 0 .08
+                                .10 .40 .13 0 .37
+                                0   0   0   1 0"/>
+                        </filter>
+                    </defs>
+
+                    <g stroke="#a69ff7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M99 52q-1-13 13-14l277 1q14 0 14 14l-1 154q0 13-14 13l-275-1q-14 0-14-13z" fill="#261f94"/>
+                        <path d="m100 68 302 1" fill="none" opacity=".65"/>
+                        <path d="M112 54h4m5 0h4m5 0h4" stroke="#cac6fb"/>
+                    </g>
+
+                    <text x="115" y="92" fill="#fff" font-size="15" font-weight="700">Website launch</text>
+                    <g fill="#a69ff7" fill-opacity=".1" stroke="#a69ff7" stroke-opacity=".34">
+                        <rect x="113" y="104" width="86" height="101" rx="7"/>
+                        <rect x="208" y="104" width="86" height="101" rx="7"/>
+                        <rect x="303" y="104" width="86" height="101" rx="7"/>
+                    </g>
+                    <g font-size="11" font-weight="700" fill="#e4e2fd">
+                        <text x="122" y="121">To Do</text>
+                        <text x="217" y="121">In Progress</text>
+                        <text x="312" y="121">Completed</text>
+                    </g>
+
+                    <g fill="#a69ff7" fill-opacity=".18" stroke="#a69ff7" stroke-opacity=".6">
+                        <rect x="121" y="131" width="70" height="25" rx="4"/>
+                        <rect x="121" y="163" width="70" height="25" rx="4"/>
+                        <rect x="216" y="131" width="70" height="25" rx="4"/>
+                        <rect x="311" y="131" width="70" height="25" rx="4"/>
+                    </g>
+                    <g fill="none" stroke="#cac6fb" stroke-width="1.5" stroke-linecap="round">
+                        <path d="M129 141h33m-33 6h19m-19 26h34m-34 6h16m79-38h36m-36 6h20m75-6h28m-28 6h18"/>
+                        <path d="m363 143 3 3 6-7" stroke="#2de0c4" stroke-width="2"/>
+                    </g>
+
+                    <g filter="url(#signin-night-ink)">
+                        <use href="/images/landing-characters.svg#arrange" x="1" y="103" width="225" height="187.5"/>
+                        <use href="/images/landing-characters.svg#type" x="315" y="120" width="207" height="172.5"/>
+                    </g>
+                </svg>
             </div>
 
-            <div class="relative max-w-sm">
-                <h2 class="font-display text-4xl font-semibold leading-tight tracking-tight">Where teams build together.
-                </h2>
-                <p class="mt-4 text-base leading-relaxed text-white/80">One shared workspace for your team's projects,
-                    documents and conversations.</p>
-            </div>
+            <p class="signin-brand-note">Private. Secure. Collaborative.</p>
         </aside>
 
         <!-- Form side -->

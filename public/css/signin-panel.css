@@ -1,0 +1,59 @@
+.signin-brand {
+    justify-content: space-between;
+    gap: clamp(16px, 3.6vh, 32px);
+    padding: clamp(24px, 4vw, 56px);
+    background: var(--color-primary);
+    color: white;
+}
+
+.signin-brand-content {
+    align-self: center;
+    width: 100%;
+    min-width: 0;
+    margin-block: auto;
+}
+
+.signin-brand-content h2 {
+    max-width: 14ch;
+    margin: 0;
+    font-family: var(--font-display, 'Space Grotesk', sans-serif);
+    font-size: clamp(2.5rem, 4vw, 3.8rem);
+    font-weight: 700;
+    line-height: 1.04;
+    letter-spacing: -.055em;
+    text-wrap: balance;
+}
+
+.signin-brand-content p {
+    max-width: 32ch;
+    margin: 16px 0 0;
+    color: #e4e2fd;
+    font-size: 1rem;
+    line-height: 1.6;
+}
+
+.signin-brand .signin-scene {
+    display: block;
+    width: calc(100% + 16px);
+    max-width: none;
+    height: auto;
+    max-height: 38svh;
+    margin: clamp(24px, 5vh, 44px) -8px 0;
+    background: radial-gradient(ellipse at 50% 52%, rgb(202 198 251 / .15), transparent 72%);
+    font-family: var(--font-sans);
+}
+
+.signin-brand .signin-brand-note {
+    margin: 0;
+    padding-top: 16px;
+    border-top: 1px solid rgb(228 226 253 / .28);
+    color: #e4e2fd;
+    font-size: .8125rem;
+    font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signin-brand .signin-scene {
+        --character-play: paused;
+    }
+}
