@@ -1,123 +1,112 @@
-// ==========================================================================
-// Nexus Mobile Navigation & Navbar Controller
-// Shared across Dashboard, Team Directory, and Analytics pages
-// ==========================================================================
+let openDialog;
+let dialogTrigger;
 
-(function initMobileNavbar() {
-    function setupNav() {
-        const mobileMenuBtn = document.getElementById('mobileMenuBtn');
-        const mobileNavDrawer = document.getElementById('mobileNavDrawer');
-        const mobileLogoutBtn = document.getElementById('mobileLogoutBtn');
-
-        // Retrieve cached user profile
-        let user = {};
-        try {
-            user = JSON.parse(localStorage.getItem('user') || '{}');
-        } catch (e) {
-            user = {};
-        }
-
-        const isAdmin = user.role === 'Admin';
-
-        // 1. Populate Mobile User Profile
-        const mobileUserName = document.getElementById('mobileUserName');
-        if (mobileUserName) {
-            mobileUserName.textContent = user.name || user.email || 'Corporate User';
-        }
-
-        const mobileRoleBadge = document.getElementById('mobileUserRoleBadge');
-        if (mobileRoleBadge) {
-            mobileRoleBadge.textContent = user.role || 'Member';
-            mobileRoleBadge.className = isAdmin ? 'badge badge-purple' : 'badge badge-emerald';
-        }
-
-        // 2. Toggle Mobile Admin Links
-        const mobileAnalyticsLink = document.getElementById('mobileNavAnalyticsLink');
-        if (mobileAnalyticsLink && isAdmin) {
-            mobileAnalyticsLink.classList.remove('hidden');
-        }
-
-        // 3. Hamburger Toggle Logic
-        if (mobileMenuBtn && mobileNavDrawer) {
-            mobileMenuBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const isExpanded = !mobileNavDrawer.classList.contains('hidden');
-                if (isExpanded) {
-                    closeMobileMenu();
-                } else {
-                    openMobileMenu();
-                }
-            });
-
-            // Close on click outside
-            document.addEventListener('click', (e) => {
-                if (!mobileNavDrawer.classList.contains('hidden') &&
-                    !mobileNavDrawer.contains(e.target) &&
-                    !mobileMenuBtn.contains(e.target)) {
-                    closeMobileMenu();
-                }
-            });
-
-            // Close on Escape key
-            window.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && !mobileNavDrawer.classList.contains('hidden')) {
-                    closeMobileMenu();
-                }
-            });
-
-            // Auto-close on resize to desktop
-            window.addEventListener('resize', () => {
-                if (window.innerWidth >= 768 && !mobileNavDrawer.classList.contains('hidden')) {
-                    closeMobileMenu();
-                }
-            });
-        }
-
-        function openMobileMenu() {
-            mobileNavDrawer.classList.remove('hidden');
-            const icon = mobileMenuBtn.querySelector('i');
-            if (icon) {
-                icon.className = 'bi bi-x-lg';
-            }
-        }
-
-        function closeMobileMenu() {
-            mobileNavDrawer.classList.add('hidden');
-            const icon = mobileMenuBtn.querySelector('i');
-            if (icon) {
-                icon.className = 'bi bi-list';
-            }
-        }
-
-        // 4. Mobile Logout Action
-        if (mobileLogoutBtn) {
-            mobileLogoutBtn.addEventListener('click', () => {
-                localStorage.clear();
-                window.location.href = '/signin.html';
-            });
-        }
+(function setupAppShell() {
+    const sidebar = document.getElementById('appSidebar');
+    const main = document.querySelector('.nx-main');
+    const mobileButton = document.getElementById('mobileMenuBtn');
+    const collapseButton = document.getElementById('collapseSidebar');
+    const scrim = document.getElementById('sidebarScrim');
+    const compact = matchMedia('(max-width: 900px)');
+    let profile = {};
+    try {
+        profile = JSON.parse(localStorage.getItem('user') || '{}');
+    } catch {
+        // Authenticated pages retain their own session guard.
+    }
+    document.getElementById('navAnalyticsLink')?.classList.toggle('hidden', profile.role !== 'Admin');
+    const name = profile.name || profile.email || 'User';
+    document.getElementById('userInitials').textContent = name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase();
+    const organization = document.getElementById('sidebarOrganization');
+    if (profile.organization?.name) {
+        organization.textContent = profile.organization.name;
+        organization.title = profile.organization.name;
+        organization.hidden = false;
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', setupNav);
-    } else {
-        setupNav();
+    function setCollapsed(collapsed) {
+        document.body.classList.toggle('nx-collapsed', collapsed);
+        collapseButton.setAttribute('aria-expanded', String(!collapsed));
+        collapseButton.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+        collapseButton.title = collapseButton.getAttribute('aria-label');
     }
+    setCollapsed(localStorage.getItem('nexus.sidebarCollapsed') === 'true');
+    collapseButton.addEventListener('click', () => {
+        const collapsed = !document.body.classList.contains('nx-collapsed');
+        setCollapsed(collapsed);
+        localStorage.setItem('nexus.sidebarCollapsed', String(collapsed));
+    });
+
+    function setMobileOpen(open, restoreFocus = false) {
+        sidebar.classList.toggle('nx-sidebar-open', open);
+        sidebar.inert = Boolean(openDialog) || (compact.matches && !open);
+        main.inert = Boolean(openDialog) || (compact.matches && open);
+        scrim.hidden = !open;
+        mobileButton.setAttribute('aria-expanded', String(open));
+        mobileButton.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+        if (open) sidebar.querySelector('a').focus();
+        else if (restoreFocus) mobileButton.focus();
+    }
+    setMobileOpen(false);
+    mobileButton.addEventListener('click', () => setMobileOpen(scrim.hidden));
+    scrim.addEventListener('click', () => setMobileOpen(false, true));
+    compact.addEventListener('change', () => setMobileOpen(false));
+    sidebar.addEventListener('click', event => {
+        if (compact.matches && event.target.closest('[data-sidebar-close]')) {
+            setMobileOpen(false);
+            document.getElementById('currentWorkspaceTitle')?.focus();
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !scrim.hidden) setMobileOpen(false, true);
+    });
 })();
 
-// ==========================================================================
-// Branded Full-Page Loader Controller
-// ==========================================================================
-function hideLoader() {
-    const l = document.getElementById('nxLoader');
-    if (!l) return;
-    l.classList.add('nx-hide');
-    setTimeout(() => {
-        if (l && l.parentNode) {
-            l.parentNode.removeChild(l);
-        }
-    }, 300);
+function showAppDialog(dialog, focusSelector, trigger = document.activeElement) {
+    dialogTrigger = trigger;
+    openDialog = dialog;
+    dialog.classList.remove('hidden');
+    document.querySelectorAll('.nx-main, #appSidebar, .nx-mobile-top').forEach(area => {
+        if (!area.contains(dialog)) area.inert = true;
+    });
+    (dialog.querySelector(focusSelector) || dialog.querySelector('button'))?.focus();
 }
 
-// Failsafe so it never gets stuck if a request fails
+function closeAppDialog(dialog) {
+    if (dialog !== openDialog) return;
+    dialog.classList.add('hidden');
+    document.querySelectorAll('.nx-main, #appSidebar, .nx-mobile-top').forEach(area => {
+        area.inert = area.id === 'appSidebar' && matchMedia('(max-width: 900px)').matches &&
+            !area.classList.contains('nx-sidebar-open');
+    });
+    openDialog = null;
+    if (dialogTrigger?.isConnected) dialogTrigger.focus();
+    dialogTrigger = null;
+}
+
+document.addEventListener('keydown', event => {
+    if (!openDialog) return;
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closeAppDialog(openDialog);
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...openDialog.querySelectorAll('button:not(:disabled), input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')].filter(element => element.getClientRects().length);
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+    }
+});
+
+function hideLoader() {
+    const loader = document.getElementById('nxLoader');
+    if (!loader) return;
+    loader.classList.add('nx-hide');
+    setTimeout(() => loader.remove(), 300);
+}
 setTimeout(hideLoader, 8000);

@@ -37,91 +37,133 @@ let charts = {
     velocity: null
 };
 
-// Global state
 let allWorkspaces = [];
 let allTasks = [];
+let unavailableWorkspaces = new Set();
+let reportReady = false;
+const workspaceFilter = document.getElementById('workspaceFilter');
+const refreshButton = document.getElementById('refreshBtn');
+const results = document.getElementById('analyticsResults');
+const chartGrid = document.getElementById('analyticsCharts');
 
-// Init on load
-document.addEventListener('DOMContentLoaded', async () => {
-    try {
-        await fetchWorkspaces();
-        await loadAnalyticsData();
-    } finally {
-        if (typeof hideLoader === 'function') hideLoader();
-    }
-
-    document.getElementById('workspaceFilter').addEventListener('change', () => {
-        applyWorkspaceFilter();
-    });
-
-    document.getElementById('refreshBtn').addEventListener('click', async () => {
-        await loadAnalyticsData();
-    });
-});
-
-// 1. Fetch accessible workspaces
-async function fetchWorkspaces() {
-    try {
-        const res = await fetch('/api/workspaces', {
-            headers: { 'Authorization': 'Bearer ' + token }
-        });
-        const data = await res.json();
-        allWorkspaces = Array.isArray(data) ? data : (data.workspaces || []);
-
-        const select = document.getElementById('workspaceFilter');
-        select.innerHTML = '<option value="ALL">All Workspaces Combined</option>';
-
-        allWorkspaces.forEach(ws => {
-            const opt = document.createElement('option');
-            opt.value = ws._id;
-            opt.textContent = ws.name;
-            select.appendChild(opt);
-        });
-    } catch (err) {
-        console.error('Failed to load workspaces:', err);
-    }
+function announceAnalytics(message = '', isError = false) {
+    const notice = document.getElementById('analyticsState');
+    notice.textContent = message;
+    notice.dataset.kind = isError ? 'error' : 'status';
+    notice.classList.toggle('hidden', !message);
 }
 
-// 2. Fetch all tasks across all workspaces
-async function loadAnalyticsData() {
-    allTasks = [];
+async function reportRequest(url) {
+    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+    if (res.status === 401) location.replace('/signin.html');
+    if (!res.ok) throw new Error(`Report request returned HTTP ${res.status}`);
+    return res.json();
+}
 
+async function loadAnalytics() {
+    if (user.role !== 'Admin' || !token) return;
+    const previousScope = workspaceFilter.value;
+    reportReady = false;
+    refreshButton.disabled = true;
+    workspaceFilter.disabled = true;
+    results.classList.add('hidden');
+    announceAnalytics('Loading workspace analytics…');
     try {
-        for (const ws of allWorkspaces) {
-            const res = await fetch(`/api/tasks/workspace/${ws._id}`, {
-                headers: { 'Authorization': 'Bearer ' + token }
-            });
-            const data = await res.json();
-            const tasks = Array.isArray(data) ? data : (data.tasks || []);
-
-            tasks.forEach(t => {
-                // Attach workspace metadata for filtering
-                t.workspaceMeta = { id: ws._id, name: ws.name };
-                allTasks.push(t);
+        const data = await reportRequest('/api/workspaces');
+        allWorkspaces = Array.isArray(data) ? data : data.workspaces || [];
+        workspaceFilter.replaceChildren(new Option('All accessible workspaces', 'ALL'));
+        for (const workspace of allWorkspaces) workspaceFilter.add(new Option(workspace.name, workspace._id));
+        if (allWorkspaces.some(workspace => workspace._id === previousScope)) workspaceFilter.value = previousScope;
+        allTasks = [];
+        unavailableWorkspaces = new Set();
+        for (let offset = 0; offset < allWorkspaces.length; offset += 4) {
+            const batch = allWorkspaces.slice(offset, offset + 4);
+            const entries = await Promise.allSettled(batch.map(workspace => reportRequest(`/api/tasks/workspace/${workspace._id}`)));
+            entries.forEach((entry, index) => {
+                const workspace = batch[index];
+                if (entry.status === 'rejected') {
+                    unavailableWorkspaces.add(workspace._id);
+                    return;
+                }
+                const data = entry.value;
+                const tasks = Array.isArray(data) ? data : data.tasks || [];
+                for (const task of tasks) allTasks.push({ ...task, workspaceMeta: { id: workspace._id, name: workspace.name } });
             });
         }
-
+        reportReady = true;
         applyWorkspaceFilter();
-    } catch (err) {
-        console.error('Failed to fetch analytics tasks:', err);
+    } catch (error) {
+        console.error('Failed to load analytics:', error);
+        announceAnalytics('Workspace analytics couldn’t load. Select Refresh to retry.', true);
+    } finally {
+        refreshButton.disabled = false;
+        workspaceFilter.disabled = false;
+        hideLoader();
     }
 }
 
-// 3. Filter tasks based on dropdown and compute metrics
+workspaceFilter.addEventListener('change', applyWorkspaceFilter);
+refreshButton.addEventListener('click', loadAnalytics);
+loadAnalytics();
+
 function applyWorkspaceFilter() {
-    const selectedWsId = document.getElementById('workspaceFilter').value;
-
-    let filteredTasks = allTasks;
-    if (selectedWsId !== 'ALL') {
-        filteredTasks = allTasks.filter(t => {
-            const wsId = (t.workspace && typeof t.workspace === 'object') ? t.workspace._id : t.workspace;
-            return wsId === selectedWsId || (t.workspaceMeta && t.workspaceMeta.id === selectedWsId);
-        });
+    if (!reportReady) return;
+    const scope = workspaceFilter.value;
+    const all = scope === 'ALL';
+    const failed = all ? unavailableWorkspaces.size : Number(unavailableWorkspaces.has(scope));
+    const scopeSize = all ? allWorkspaces.length : 1;
+    const unavailable = failed > 0 && failed === scopeSize;
+    results.classList.toggle('hidden', unavailable || scopeSize === 0);
+    if (unavailable) {
+        announceAnalytics('Data couldn’t load for this scope. Select Refresh to retry.', true);
+        return;
     }
+    if (scopeSize === 0) {
+        announceAnalytics('No accessible workspaces to report on yet.');
+        return;
+    }
+    const tasks = all ? allTasks : allTasks.filter(task => task.workspaceMeta.id === scope);
+    chartGrid.classList.toggle('hidden', !tasks.length);
+    const notices = [];
+    if (failed) notices.push(`Partial results. ${failed} ${failed === 1 ? 'workspace couldn’t' : 'workspaces couldn’t'} load. Select Refresh to retry.`);
+    if (!tasks.length && !failed) notices.push('No tasks recorded in this scope yet.');
+    if (tasks.length && typeof Chart === 'undefined') notices.push('Charts couldn’t load. Task summaries and tables are available.');
+    announceAnalytics(notices.join(' '), Boolean(failed || (tasks.length && typeof Chart === 'undefined')));
+    renderKPICards(tasks);
+    if (tasks.length) {
+        renderChartSummaries(tasks);
+        if (typeof Chart !== 'undefined') {
+            Chart.defaults.animation = matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 180 };
+            renderCharts(tasks);
+        }
+        renderTables(tasks);
+    }
+}
 
-    renderKPICards(filteredTasks);
-    renderCharts(filteredTasks);
-    renderTables(filteredTasks);
+function renderChartSummaries(tasks) {
+    const summarize = (field, values) => values.map(value => `${value}: ${tasks.filter(task => task[field] === value).length}`).join(' · ');
+    document.getElementById('statusSummary').textContent = summarize('status', ['To Do', 'In Progress', 'Completed']);
+    document.getElementById('prioritySummary').textContent = summarize('priority', ['High', 'Medium', 'Low']);
+    const people = countByAssignee(tasks);
+    document.getElementById('workloadSummary').textContent = `Assignments across ${people.filter(person => person.id !== null).length} teammates. See completion by assignee below.`;
+    document.getElementById('velocitySummary').textContent = 'Completed tasks are grouped by last update. The date can reflect an edit after completion.';
+}
+
+function countByAssignee(tasks) {
+    const members = new Map();
+    for (const task of tasks) {
+        const id = task.assignedTo?._id || null;
+        if (!members.has(id)) members.set(id, {
+            id, name: task.assignedTo?.name || task.assignedTo?.email || 'Unassigned',
+            todo: 0, inProgress: 0, completed: 0, total: 0
+        });
+        const record = members.get(id);
+        record.total++;
+        if (task.status === 'Completed') record.completed++;
+        if (task.status === 'In Progress') record.inProgress++;
+        if (task.status === 'To Do') record.todo++;
+    }
+    return [...members.values()];
 }
 
 // 4. Render Top KPI Summary Cards
@@ -190,32 +232,15 @@ function renderWorkloadChart(tasks) {
     const ctx = document.getElementById('workloadChart').getContext('2d');
     if (charts.workload) charts.workload.destroy();
 
-    const memberMap = {};
-
-    tasks.forEach(t => {
-        let name = 'Unassigned';
-        if (t.assignedTo && typeof t.assignedTo === 'object') {
-            name = t.assignedTo.name || t.assignedTo.email || 'Unassigned';
-        }
-
-        if (!memberMap[name]) {
-            memberMap[name] = { todo: 0, inprog: 0, completed: 0 };
-        }
-
-        if (t.status === 'To Do') memberMap[name].todo++;
-        else if (t.status === 'In Progress') memberMap[name].inprog++;
-        else if (t.status === 'Completed') memberMap[name].completed++;
-    });
-
-    const members = Object.keys(memberMap);
-    const todoData = members.map(m => memberMap[m].todo);
-    const inprogData = members.map(m => memberMap[m].inprog);
-    const completedData = members.map(m => memberMap[m].completed);
+    const members = countByAssignee(tasks);
+    const todoData = members.map(member => member.todo);
+    const inprogData = members.map(member => member.inProgress);
+    const completedData = members.map(member => member.completed);
 
     charts.workload = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: members.length > 0 ? members : ['No Data'],
+            labels: members.map(member => member.name),
             datasets: [
                 {
                     label: 'Completed',
@@ -242,7 +267,7 @@ function renderWorkloadChart(tasks) {
             responsive: true,
             maintainAspectRatio: false,
             scales: {
-                x: { stacked: true, grid: { display: false } },
+                x: { stacked: true, grid: { color: '#e4e2ef' }, ticks: { precision: 0 } },
                 y: { stacked: true, grid: { display: false } }
             },
             plugins: {
@@ -292,13 +317,14 @@ function renderVelocityChart(tasks) {
     const ctx = document.getElementById('velocityChart').getContext('2d');
     if (charts.velocity) charts.velocity.destroy();
 
-    // Prepare 7-day chronological labels
+    const localDateKey = date => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+    // Use the same local calendar dates for labels and grouping.
     const days = [];
     const dateKeys = [];
     for (let i = 6; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - i);
-        const dateKey = d.toISOString().split('T')[0];
+        const dateKey = localDateKey(d);
         dateKeys.push(dateKey);
         days.push(d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }));
     }
@@ -308,12 +334,12 @@ function renderVelocityChart(tasks) {
 
     tasks.forEach(t => {
         if (t.createdAt) {
-            const cDate = new Date(t.createdAt).toISOString().split('T')[0];
+            const cDate = localDateKey(new Date(t.createdAt));
             const idx = dateKeys.indexOf(cDate);
             if (idx !== -1) createdCounts[idx]++;
         }
         if (t.status === 'Completed' && t.updatedAt) {
-            const uDate = new Date(t.updatedAt).toISOString().split('T')[0];
+            const uDate = localDateKey(new Date(t.updatedAt));
             const idx = dateKeys.indexOf(uDate);
             if (idx !== -1) completedCounts[idx]++;
         }
@@ -335,7 +361,7 @@ function renderVelocityChart(tasks) {
                     pointRadius: 3
                 },
                 {
-                    label: 'Tasks Completed',
+                    label: 'Completed tasks by last update',
                     data: completedCounts,
                     borderColor: '#2de0c4',
                     backgroundColor: 'rgba(45, 224, 196, 0.15)',
@@ -360,80 +386,30 @@ function renderVelocityChart(tasks) {
     });
 }
 
-// 6. Render Critical Attention Table & Throughput Leaderboard
 function renderTables(tasks) {
-    // Critical Table
     const criticalBody = document.getElementById('criticalTasksBody');
-    const criticalTasks = tasks.filter(t => t.priority === 'High' && t.status !== 'Completed');
-
-    if (criticalTasks.length === 0) {
-        criticalBody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-emerald-600 font-medium"><i class="bi bi-check-circle-fill mr-1.5 text-emerald-500"></i>Zero high-priority blockers in this scope!</td></tr>';
-    } else {
-        criticalBody.innerHTML = criticalTasks.map(t => {
-            const wsName = t.workspaceMeta ? t.workspaceMeta.name : 'Workspace';
-            const assigneeName = t.assignedTo && typeof t.assignedTo === 'object'
-                ? (t.assignedTo.name || t.assignedTo.email)
-                : 'Unassigned';
-            const statusBadge = t.status === 'In Progress'
-                ? '<span class="badge badge-indigo">In Progress</span>'
-                : '<span class="badge badge-gray">To Do</span>';
-
-            return `
-                <tr class="hover:bg-gray-50 transition">
-                    <td class="p-2.5 font-semibold text-gray-900">${t.title}</td>
-                    <td class="p-2.5 text-gray-500">${wsName}</td>
-                    <td class="p-2.5 text-gray-600"><i class="bi bi-person text-gray-400 mr-1"></i>${assigneeName}</td>
-                    <td class="p-2.5">${statusBadge}</td>
-                </tr>
-            `;
-        }).join('');
-    }
-
-    // Leaderboard Table
+    criticalBody.replaceChildren();
     const leaderboardBody = document.getElementById('leaderboardBody');
-    const memberStats = {};
+    leaderboardBody.replaceChildren();
 
-    tasks.forEach(t => {
-        let name = 'Unassigned';
-        if (t.assignedTo && typeof t.assignedTo === 'object') {
-            name = t.assignedTo.name || t.assignedTo.email || 'Unassigned';
-        }
-
-        if (!memberStats[name]) {
-            memberStats[name] = { total: 0, completed: 0 };
-        }
-        memberStats[name].total++;
-        if (t.status === 'Completed') memberStats[name].completed++;
-    });
-
-    const rows = Object.keys(memberStats).map(name => {
-        const item = memberStats[name];
-        const pct = item.total > 0 ? Math.round((item.completed / item.total) * 100) : 0;
-        return { name, total: item.total, completed: item.completed, pct };
-    }).sort((a, b) => b.completed - a.completed);
-
-    if (rows.length === 0) {
-        leaderboardBody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-gray-400">No member data recorded.</td></tr>';
-    } else {
-        leaderboardBody.innerHTML = rows.map(r => `
-            <tr class="hover:bg-gray-50 transition">
-                <td class="p-2.5 font-semibold text-gray-900 flex items-center gap-1.5">
-                    <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-bold">
-                        ${r.name.charAt(0).toUpperCase()}
-                    </span>
-                    ${r.name}
-                </td>
-                <td class="p-2.5 text-gray-600 font-medium">${r.total}</td>
-                <td class="p-2.5 text-emerald-600 font-semibold">${r.completed}</td>
-                <td class="p-2.5">
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs font-semibold text-gray-700">${r.pct}%</span>
-                        <div class="w-16 bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                            <div class="bg-indigo-600 h-1.5 rounded-full" style="width: ${r.pct}%"></div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-        `).join('');
+    const critical = tasks.filter(task => task.priority === 'High' && task.status !== 'Completed');
+    for (const task of critical) {
+        const row = criticalBody.insertRow();
+        row.insertCell().textContent = task.title;
+        row.insertCell().textContent = task.workspaceMeta?.name || 'Workspace';
+        row.insertCell().textContent = task.assignedTo?.name || task.assignedTo?.email || 'Unassigned';
+        row.insertCell().textContent = task.status;
+    }
+    if (!critical.length) {
+        const cell = criticalBody.insertRow().insertCell();
+        cell.colSpan = 4;
+        cell.textContent = 'No high-priority open tasks in the loaded results.';
+    }
+    for (const member of countByAssignee(tasks).sort((a, b) => b.completed - a.completed)) {
+        const row = leaderboardBody.insertRow();
+        row.insertCell().textContent = member.name;
+        row.insertCell().textContent = member.total;
+        row.insertCell().textContent = member.completed;
+        row.insertCell().textContent = `${Math.round(member.completed / member.total * 100)}%`;
     }
 }

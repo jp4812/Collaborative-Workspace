@@ -16,7 +16,6 @@ const isAdmin = user.role === 'Admin';
 if (isAdmin) {
     roleBadge.className = 'badge badge-purple';
     document.getElementById('adminActionWrapper')?.classList.remove('hidden');
-    document.getElementById('navAnalyticsLink')?.classList.remove('hidden');
 } else {
     roleBadge.className = 'badge badge-emerald';
 }
@@ -31,6 +30,8 @@ document.getElementById('logoutBtn').addEventListener('click', () => {
 // State
 let allUsers = [];
 let allWorkspaces = [];
+let membershipsAvailable = true;
+let directoryReady = false;
 
 document.addEventListener('DOMContentLoaded', async () => {
     try {
@@ -55,9 +56,11 @@ async function fetchWorkspaces() {
         const res = await fetch('/api/workspaces', {
             headers: { 'Authorization': 'Bearer ' + token }
         });
+        if (!res.ok) throw new Error('Workspaces unavailable');
         const data = await res.json();
         allWorkspaces = Array.isArray(data) ? data : (data.workspaces || []);
     } catch (err) {
+        membershipsAvailable = false;
         console.error('Failed to load workspaces:', err);
     }
 }
@@ -68,18 +71,24 @@ async function fetchUsers() {
         const res = await fetch('/api/auth/users', {
             headers: { 'Authorization': 'Bearer ' + token }
         });
+        if (res.status === 401) {
+            location.replace('/signin.html');
+            return;
+        }
+        if (!res.ok) throw new Error('Directory unavailable');
         const data = await res.json();
         allUsers = Array.isArray(data) ? data : (data.users || []);
 
+        directoryReady = true;
         updateStats();
         applyFilters();
     } catch (err) {
+        directoryReady = false;
         console.error('Failed to fetch corporate directory:', err);
-        document.getElementById('directoryGrid').innerHTML = `
-            <div class="col-span-full py-12 text-center text-red-500">
-                Failed to load corporate directory. Please verify server connectivity.
-            </div>
-        `;
+        const directory = document.getElementById('directoryGrid');
+        directory.innerHTML = '<div class="nx-empty"><p role="alert">The team directory couldn’t load.</p><button type="button" class="btn btn-secondary">Retry</button></div>';
+        directory.querySelector('button').addEventListener('click', fetchUsers);
+        for (const id of ['statTotalUsers', 'statAdmins', 'statEmployees']) document.getElementById(id).textContent = '—';
     }
 }
 
@@ -96,6 +105,7 @@ function updateStats() {
 
 // 4. Filter and Render Cards
 function applyFilters() {
+    if (!directoryReady) return;
     const query = document.getElementById('memberSearchInput').value.trim().toLowerCase();
     const roleFilter = document.getElementById('roleFilterSelect').value;
 
@@ -110,75 +120,54 @@ function applyFilters() {
     renderDirectoryGrid(filtered);
 }
 
-// 5. Render User Cards
 function renderDirectoryGrid(users) {
-    const grid = document.getElementById('directoryGrid');
-
-    if (users.length === 0) {
-        grid.innerHTML = `
-            <div class="col-span-full py-12 text-center text-gray-500 bg-white rounded-xl border border-gray-200">
-                No corporate identities found matching your criteria.
-            </div>
-        `;
+    const directory = document.getElementById('directoryGrid');
+    directory.replaceChildren();
+    if (!users.length) {
+        const empty = document.createElement('div');
+        empty.className = 'nx-empty';
+        empty.textContent = allUsers.length ? 'No team members match those filters.' : 'No team members to show.';
+        directory.append(empty);
         return;
     }
+    const table = document.createElement('table');
+    table.className = 'nx-table';
+    table.innerHTML = '<thead><tr><th scope="col">Team member</th><th scope="col">Role</th><th scope="col">Accessible workspaces</th><th scope="col">Provisioned</th></tr></thead>';
+    const rows = table.createTBody();
+    const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    for (const person of users) {
+        const row = rows.insertRow();
+        const name = person.name || person.email || 'Unnamed user';
+        const identity = document.createElement('div');
+        identity.className = 'nx-assignee';
+        const avatar = document.createElement('span');
+        avatar.className = 'nx-account-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase();
+        const labels = document.createElement('span');
+        const displayName = document.createElement('strong');
+        displayName.className = 'nx-name';
+        displayName.textContent = name;
+        const email = document.createElement('span');
+        email.className = 'nx-email';
+        email.textContent = person.email || '';
+        labels.append(displayName, email);
+        identity.append(avatar, labels);
+        row.insertCell().append(identity);
 
-    grid.innerHTML = users.map(u => {
-        const isUserAdmin = u.role === 'Admin';
-        const rolePill = isUserAdmin
-            ? '<span class="badge badge-purple">Admin</span>'
-            : '<span class="badge badge-emerald">Member</span>';
+        const badge = document.createElement('span');
+        badge.className = `badge ${person.role === 'Admin' ? 'badge-purple' : 'badge-emerald'}`;
+        badge.textContent = person.role === 'Admin' ? 'Admin' : 'Member';
+        row.insertCell().append(badge);
 
-        const initials = u.name ? u.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'U';
-
-        // Find workspaces this user is enrolled in
-        const enrolledWorkspaces = allWorkspaces.filter(ws => {
-            const isOwner = ws.owner && (ws.owner._id === u._id || ws.owner === u._id);
-            const isMember = ws.members && ws.members.some(m => (m._id || m) === u._id);
-            return isOwner || isMember;
+        const memberships = allWorkspaces.filter(ws => {
+            const memberIds = [ws.owner, ...(ws.members || [])].filter(Boolean).map(member => member._id || member);
+            return memberIds.includes(person._id);
         });
-
-        const workspaceBadges = enrolledWorkspaces.length > 0
-            ? enrolledWorkspaces.map(ws => `
-                <span class="inline-block text-[11px] font-medium bg-gray-100 text-gray-700 px-2 py-0.5 rounded border border-gray-200">
-                    ${ws.name}
-                </span>
-            `).join(' ')
-            : '<span class="text-xs text-gray-400 italic">No workspace enrollments</span>';
-
-        const joinDate = u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Unknown';
-
-        return `
-            <div class="card hover:border-indigo-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
-                <div>
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="flex items-center space-x-3">
-                            <div class="w-11 h-11 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-sm shadow-sm">
-                                ${initials}
-                            </div>
-                            <div>
-                                <h3 class="font-bold text-gray-900 text-base leading-snug">${u.name}</h3>
-                                <p class="text-xs font-mono text-gray-500">${u.email}</p>
-                            </div>
-                        </div>
-                        ${rolePill}
-                    </div>
-
-                    <div class="mt-4 pt-3 border-t border-gray-100">
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">Enrolled Workspaces (${enrolledWorkspaces.length})</p>
-                        <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                            ${workspaceBadges}
-                        </div>
-                    </div>
-                </div>
-
-                <div class="pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-400">
-                    <span>Provisioned</span>
-                    <span class="font-medium text-gray-600">${joinDate}</span>
-                </div>
-            </div>
-        `;
-    }).join('');
+        row.insertCell().textContent = membershipsAvailable ? memberships.map(ws => ws.name).join(', ') || '—' : 'Unavailable';
+        row.insertCell().textContent = person.createdAt ? formatter.format(new Date(person.createdAt)) : '—';
+    }
+    directory.append(table);
 }
 
 // 6. Setup Modal Provisioning (Admin Only)
@@ -193,17 +182,18 @@ function setupProvisionModal() {
     const msg = document.getElementById('modalMsg');
 
     openBtn?.addEventListener('click', () => {
-        modal.classList.remove('hidden');
         msg.classList.add('hidden');
         form.reset();
+        roleSelect.dispatchEvent(new Event('change'));
+        showAppDialog(modal, '#modalEmpName');
     });
 
     closeBtn?.addEventListener('click', () => {
-        modal.classList.add('hidden');
+        closeAppDialog(modal);
     });
 
     modal.addEventListener('click', (e) => {
-        if (e.target === modal) modal.classList.add('hidden');
+        if (e.target === modal) closeAppDialog(modal);
     });
 
     roleSelect.addEventListener('change', () => {
@@ -247,7 +237,7 @@ function setupProvisionModal() {
                 await fetchUsers();
 
                 setTimeout(() => {
-                    modal.classList.add('hidden');
+                    closeAppDialog(modal);
                     msg.classList.add('hidden');
                 }, 1500);
             } else {

@@ -3,6 +3,15 @@ const user = JSON.parse(localStorage.getItem('user') || '{}');
 let activeWorkspaceId = null;
 let currentTasksCache = [];
 let currentWorkspaceObject = null;
+let workspaceCount = null;
+let taskRequest = 0;
+let tasksReady = false;
+let view = localStorage.getItem('nexus.taskView') === 'list' ? 'list' : 'board';
+let draggedTaskId = null;
+const pendingMoves = new Set();
+const workspaceList = document.getElementById('workspaceList');
+const assignedFilter = document.getElementById('assignedFilter');
+const laneIds = { 'To Do': 'todo', 'In Progress': 'inprogress', Completed: 'completed' };
 
 if (!token) {
     window.location.href = '/signin.html';
@@ -17,72 +26,155 @@ const isAdmin = user.role === 'Admin';
 
 if (isAdmin) {
     roleBadge.className = 'badge badge-purple';
-    document.getElementById('adminCreateWorkspaceCard')?.classList.remove('hidden');
-    document.getElementById('adminConsoleLink')?.classList.remove('hidden');
-    document.getElementById('navAnalyticsLink')?.classList.remove('hidden');
+    document.getElementById('toggleWorkspaceForm').classList.remove('hidden');
 } else {
     roleBadge.className = 'badge badge-emerald';
 }
 
 // Logout Handler
 document.getElementById('logoutBtn').addEventListener('click', () => {
-    localStorage.clear();
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
     window.location.href = '/signin.html';
 });
 
-// Load Accessible Workspaces
-async function fetchWorkspaces() {
+const firstName = (user.name || '').trim().split(/\s+/)[0];
+document.getElementById('dashboardHeading').textContent = firstName ? `Welcome, ${firstName}` : 'Welcome back';
+document.getElementById('overviewDate').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
+document.getElementById('overviewTaskLabel').textContent = isAdmin ? 'Workspace tasks' : 'My workspace tasks';
+
+function setWorkspaceEmpty(title, description, showRetry = false) {
+    document.getElementById('workspaceEmptyTitle').textContent = title;
+    document.getElementById('workspaceEmptyText').textContent = description;
+    document.getElementById('retryWorkspaces').classList.toggle('hidden', !showRetry);
+    document.getElementById('workspaceEmpty').classList.remove('hidden');
+    document.getElementById('boardTools').classList.add('hidden');
+    document.getElementById('taskView').classList.add('hidden');
+    document.getElementById('noTasks').classList.add('hidden');
+}
+
+function reportTaskState(message = '', isError = false, retry = false) {
+    const notice = document.getElementById('taskFeedback');
+    notice.textContent = message;
+    notice.dataset.kind = isError ? 'error' : 'status';
+    if (retry) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Retry';
+        button.addEventListener('click', () => fetchTasks(activeWorkspaceId));
+        notice.append(' ', button);
+    }
+    notice.classList.toggle('hidden', !message);
+}
+
+function updateOverview() {
+    const personalTasks = currentTasksCache.filter(task => assigneeId(task) === (user.id || user._id));
+    const tasks = isAdmin ? currentTasksCache : personalTasks;
+    document.getElementById('overviewWorkspaces').textContent = workspaceCount ?? '—';
+    document.getElementById('overviewTotal').textContent = tasksReady ? tasks.length : '—';
+    document.getElementById('overviewProgress').textContent = tasksReady ? tasks.filter(task => task.status === 'In Progress').length : '—';
+    document.getElementById('overviewDone').textContent = tasksReady ? tasks.filter(task => task.status === 'Completed').length : '—';
+    const context = document.getElementById('overviewSummary');
+    if (currentWorkspaceObject) {
+        const name = currentWorkspaceObject.name;
+        const members = new Set([currentWorkspaceObject.owner, ...(currentWorkspaceObject.members || [])].filter(Boolean).map(member => member._id || member));
+        context.textContent = isAdmin ? `${name} · ${members.size} ${members.size === 1 ? 'member' : 'members'}` : `Your assignments in ${name}`;
+    } else {
+        context.textContent = workspaceCount === 0 ? 'No workspaces are available yet.' : 'Your workspace overview';
+    }
+}
+
+async function fetchWorkspaces(preferredWorkspaceId = activeWorkspaceId) {
     try {
-        const res = await fetch('/api/workspaces', {
-            headers: { 'Authorization': 'Bearer ' + token }
-        });
+        const res = await fetch('/api/workspaces', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.status === 401) {
+            location.replace('/signin.html');
+            return;
+        }
+        if (!res.ok) throw new Error('Failed to load workspaces');
         const data = await res.json();
-
-        const list = document.getElementById('workspaceList');
-        list.innerHTML = '';
-
         const workspaces = Array.isArray(data) ? data : (data.workspaces || []);
+        workspaceCount = workspaces.length;
+        workspaceList.replaceChildren();
 
         if (workspaces.length === 0) {
-            list.innerHTML = '<p class="text-sm text-gray-500">No workspaces assigned.</p>';
-            if (typeof hideLoader === 'function') hideLoader();
+            activeWorkspaceId = null;
+            currentWorkspaceObject = null;
+            tasksReady = false;
+            workspaceList.textContent = '';
+            setWorkspaceEmpty(isAdmin ? 'Great projects start here.' : 'No workspaces assigned', isAdmin ? 'Create a workspace to start organizing tasks.' : 'Ask your administrator to add you to a workspace.');
+            document.getElementById('workspaceActionButtons').classList.add('hidden');
+            updateOverview();
             return;
         }
 
-        workspaces.forEach((ws) => {
-            const item = document.createElement('div');
-            item.className = 'p-3 rounded-md border border-gray-200 hover:bg-indigo-50 cursor-pointer transition flex justify-between items-center mb-2';
-            item.innerHTML = `
-                <div>
-                  <p class="font-semibold text-sm text-gray-900">${ws.name}</p>
-                  <p class="text-xs text-gray-500">${ws.description || 'No description'}</p>
-                </div>
-            `;
-            item.onclick = () => selectWorkspace(ws);
-            list.appendChild(item);
+        document.getElementById('workspaceActionButtons').classList.remove('hidden');
+        workspaces.forEach(ws => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'nx-nav-link';
+            item.title = ws.description ? `${ws.name} — ${ws.description}` : ws.name;
+            item.setAttribute('aria-label', ws.name);
+            item.dataset.workspaceId = ws._id;
+            item.dataset.sidebarClose = '';
+            item.innerHTML = '<i class="bi bi-folder2" aria-hidden="true"></i><span></span>';
+            item.lastElementChild.textContent = ws.name;
+            item.addEventListener('click', () => {
+                selectWorkspace(ws);
+                const heading = document.getElementById('currentWorkspaceTitle');
+                heading.focus();
+                document.getElementById('workspace').scrollIntoView({ block: 'start' });
+            });
+            workspaceList.appendChild(item);
         });
-
-        if (!activeWorkspaceId && workspaces.length > 0) {
-            selectWorkspace(workspaces[0]);
-        } else if (activeWorkspaceId) {
-            const found = workspaces.find(w => w._id === activeWorkspaceId);
-            if (found) {
-                selectWorkspace(found);
-            } else if (workspaces.length > 0) {
-                selectWorkspace(workspaces[0]);
-            }
+        selectWorkspace(workspaces.find(ws => ws._id === preferredWorkspaceId) || workspaces[0]);
+    } catch (error) {
+        console.error('Failed to load workspaces:', error);
+        if (!currentWorkspaceObject) {
+            workspaceList.textContent = 'Workspace list unavailable.';
+            setWorkspaceEmpty('Workspaces couldn’t load', 'Check your connection and try again.', true);
+        } else {
+            reportTaskState('Workspace navigation couldn’t refresh. Reload the page to retry.', true);
         }
-    } catch (err) {
-        console.error('Failed to load workspaces:', err);
-        if (typeof hideLoader === 'function') hideLoader();
+    } finally {
+        hideLoader();
     }
 }
+document.getElementById('retryWorkspaces').addEventListener('click', () => fetchWorkspaces());
+const createWorkspaceToggle = document.getElementById('toggleWorkspaceForm');
+createWorkspaceToggle.addEventListener('click', () => {
+    const section = document.getElementById('adminCreateWorkspaceCard');
+    const opening = section.classList.toggle('hidden') === false;
+    createWorkspaceToggle.setAttribute('aria-expanded', String(opening));
+    if (opening) {
+        if (matchMedia('(max-width: 900px)').matches && document.getElementById('mobileMenuBtn').getAttribute('aria-expanded') === 'true') {
+            document.getElementById('mobileMenuBtn').click();
+        }
+        document.getElementById('wsName').focus();
+    }
+});
 
 // Select Active Workspace & Configure Role-Specific Views
 function selectWorkspace(ws) {
     if (!ws || !ws._id) return;
 
+    const workspaceChanged = activeWorkspaceId !== ws._id;
     activeWorkspaceId = ws._id;
+    workspaceList.querySelectorAll('[data-workspace-id]').forEach(item => {
+        if (item.dataset.workspaceId === ws._id) item.setAttribute('aria-current', 'true');
+        else item.removeAttribute('aria-current');
+    });
+    if (workspaceChanged) {
+        currentTasksCache = [];
+        tasksReady = false;
+        for (const [sectionId, triggerId] of [['addTaskSection', 'openTaskFormBtn'], ['addMemberSection', 'openMemberModalBtn']]) {
+            document.getElementById(sectionId).classList.add('hidden');
+            document.getElementById(triggerId).setAttribute('aria-expanded', 'false');
+        }
+    }
+    document.getElementById('workspaceEmpty').classList.add('hidden');
+    document.getElementById('boardTools').classList.remove('hidden');
+    document.getElementById('workspaceActionButtons').classList.remove('hidden');
     currentWorkspaceObject = ws;
 
     document.getElementById('currentWorkspaceTitle').textContent = ws.name;
@@ -140,7 +232,7 @@ function populateAssigneeSelect() {
 
     if (Array.isArray(currentWorkspaceObject.members)) {
         currentWorkspaceObject.members.forEach(m => {
-            if (typeof m === 'object' && !membersList.some(existing => existing._id === m._id)) {
+            if (m && typeof m === 'object' && !membersList.some(existing => existing._id === m._id)) {
                 membersList.push(m);
             }
         });
@@ -159,9 +251,11 @@ document.getElementById('openTaskFormBtn').addEventListener('click', () => {
     const sec = document.getElementById('addTaskSection');
     const isOpening = sec.classList.contains('hidden');
     sec.classList.toggle('hidden');
+    document.getElementById('openTaskFormBtn').setAttribute('aria-expanded', String(isOpening));
     if (isOpening) {
         if (typeof clearFormError === 'function') clearFormError('createTaskAlert');
         if (typeof setFieldError === 'function') setFieldError('taskTitle', '');
+        document.getElementById('taskTitle').focus();
     }
 });
 
@@ -169,192 +263,245 @@ document.getElementById('openMemberModalBtn')?.addEventListener('click', () => {
     const sec = document.getElementById('addMemberSection');
     const isOpening = sec?.classList.contains('hidden');
     sec?.classList.toggle('hidden');
+    document.getElementById('openMemberModalBtn').setAttribute('aria-expanded', String(isOpening));
     if (isOpening) {
         if (typeof setFieldError === 'function') setFieldError('inviteEmail', '');
         const msg = document.getElementById('inviteMsg');
         if (msg) msg.classList.add('hidden');
+        document.getElementById('inviteEmail').focus();
     }
 });
 
-// Load Tasks and Populate Kanban Columns
-async function fetchTasks(workspaceId) {
-    const colTodo = document.getElementById('col-todo');
-    const colInProgress = document.getElementById('col-inprogress');
-    const colCompleted = document.getElementById('col-completed');
+function assigneeId(task) {
+    return task.assignedTo?._id || task.assignedTo;
+}
 
-    colTodo.innerHTML = '<div class="h-20 animate-pulse rounded-lg bg-slate-200"></div>';
-    colInProgress.innerHTML = '<div class="h-20 animate-pulse rounded-lg bg-slate-200"></div>';
-    colCompleted.innerHTML = '<div class="h-20 animate-pulse rounded-lg bg-slate-200"></div>';
-
-    try {
-        const res = await fetch('/api/tasks/workspace/' + workspaceId, {
-            headers: { 'Authorization': 'Bearer ' + token }
-        });
-        const data = await res.json();
-
-        colTodo.innerHTML = '';
-        colInProgress.innerHTML = '';
-        colCompleted.innerHTML = '';
-
-        currentTasksCache = Array.isArray(data) ? data : (data.tasks || []);
-
-        const counts = { 'To Do': 0, 'In Progress': 0, 'Completed': 0 };
-
-        currentTasksCache.forEach((task) => {
-            counts[task.status] = (counts[task.status] || 0) + 1;
-
-            const card = document.createElement('div');
-            card.setAttribute('draggable', 'true');
-            card.id = `task-${task._id}`;
-            card.dataset.taskId = task._id;
-            card.dataset.status = task.status;
-            card.ondragstart = dragstartHandler;
-
-            card.className = 'bg-white p-3 rounded-lg border border-gray-200 shadow-sm cursor-grab active:cursor-grabbing hover:border-indigo-300 transition duration-150 space-y-2 select-none';
-
-            const priorityColor = task.priority === 'High'
-                ? 'text-red-600 bg-red-50'
-                : (task.priority === 'Medium' ? 'text-yellow-600 bg-yellow-50' : 'text-gray-600 bg-gray-50');
-
-            const isBug = task.title.toLowerCase().includes('bug') || task.title.toLowerCase().startsWith('[bug]');
-            const issueBadge = isBug
-                ? '<span class="text-[10px] font-bold uppercase tracking-wider text-red-700 bg-red-100 px-1.5 py-0.5 rounded">Issue / Bug</span>'
-                : '';
-
-            const assigneeName = task.assignedTo && typeof task.assignedTo === 'object'
-                ? (task.assignedTo.name || task.assignedTo.email)
-                : 'Unassigned';
-
-            const moveAction = `
-                <button type="button" onclick="openMoveModal('${task._id}', event)" class="btn-card-action btn-card-move" title="Move Task">
-                  <i class="bi bi-arrow-left-right"></i>
-                </button>
-            `;
-
-            const inspectAction = `
-                <button type="button" onclick="openDetailsModal('${task._id}', event)" class="btn-card-action text-indigo-600 hover:text-indigo-800" title="Inspect Task Details">
-                  <i class="bi bi-eye"></i>
-                </button>
-            `;
-
-            const adminActions = isAdmin ? `
-                <button type="button" onclick="openEditModal('${task._id}')" class="btn-card-action" title="Edit Task"><i class="bi bi-pencil-square"></i></button>
-                <button type="button" onclick="deleteTask('${task._id}')" class="btn-card-action btn-card-action-danger" title="Delete Task"><i class="bi bi-trash"></i></button>
-            ` : '';
-
-            card.innerHTML = `
-                <div class="flex items-start justify-between gap-1.5">
-                  <div class="flex-1 min-w-0">
-                    ${issueBadge}
-                    <h4 class="font-semibold text-gray-900 text-sm leading-snug break-words mt-0.5">${task.title}</h4>
-                  </div>
-                  <div class="flex items-center space-x-0.5 flex-shrink-0 -mr-1">
-                    ${moveAction}
-                    ${inspectAction}
-                    ${adminActions}
-                  </div>
-                </div>
-                ${task.description ? `<p class="text-xs text-gray-500 break-words mt-1">${task.description}</p>` : ''}
-                <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-gray-100 text-xs">
-                  <span class="px-2 py-0.5 rounded font-medium flex-shrink-0 ${priorityColor}">${task.priority}</span>
-                  <span class="text-gray-600 bg-gray-50 border border-gray-100 px-1.5 py-0.5 rounded flex items-center min-w-0 max-w-[130px]" title="${assigneeName}">
-                    <i class="bi bi-person mr-1 text-gray-400 flex-shrink-0"></i>
-                    <span class="truncate">${assigneeName}</span>
-                  </span>
-                </div>
-            `;
-
-            if (task.status === 'In Progress') {
-                colInProgress.appendChild(card);
-            } else if (task.status === 'Completed') {
-                colCompleted.appendChild(card);
-            } else {
-                colTodo.appendChild(card);
-            }
-        });
-
-        document.getElementById('count-todo').textContent = counts['To Do'] || 0;
-        document.getElementById('count-inprogress').textContent = counts['In Progress'] || 0;
-        document.getElementById('count-completed').textContent = counts['Completed'] || 0;
-
-        const tabTodo = document.getElementById('tab-count-todo');
-        const tabInprog = document.getElementById('tab-count-inprogress');
-        const tabComp = document.getElementById('tab-count-completed');
-        if (tabTodo) tabTodo.textContent = counts['To Do'] || 0;
-        if (tabInprog) tabInprog.textContent = counts['In Progress'] || 0;
-        if (tabComp) tabComp.textContent = counts['Completed'] || 0;
-
-    } catch (err) {
-        console.error('Failed to load tasks:', err);
-    } finally {
-        if (typeof hideLoader === 'function') hideLoader();
+function makeAssignee(task) {
+    const person = task.assignedTo;
+    const name = person?.name || person?.email || 'Unassigned';
+    const wrapper = document.createElement('span');
+    wrapper.className = 'nx-assignee';
+    if (person?.name || person?.email) {
+        const avatar = document.createElement('span');
+        avatar.className = 'nx-assignee-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase();
+        wrapper.append(avatar);
     }
+    const label = document.createElement('span');
+    label.textContent = name;
+    wrapper.append(label);
+    return wrapper;
 }
 
-// ----------------- Clean HTML5 Drag and Drop Handlers -----------------
-
-function dragstartHandler(ev) {
-    ev.dataTransfer.setData("text/plain", ev.target.id);
+function makePriority(priority) {
+    const badge = document.createElement('span');
+    badge.className = `badge ${priority === 'High' ? 'badge-red' : priority === 'Medium' ? 'bg-yellow-100 text-yellow-800' : 'badge-gray'}`;
+    badge.textContent = priority;
+    return badge;
 }
 
-function dragoverHandler(ev) {
-    ev.preventDefault();
+function makeTaskTitle(task) {
+    const title = document.createElement('button');
+    title.type = 'button';
+    title.className = 'nx-task-title';
+    title.textContent = task.title;
+    title.addEventListener('click', event => openDetailsModal(task._id, event));
+    return title;
 }
 
-async function dropHandler(ev) {
-    ev.preventDefault();
-
-    const cardId = ev.dataTransfer.getData("text/plain");
-    const cardElement = document.getElementById(cardId);
-    if (!cardElement) return;
-
-    // Find the target dropzone column container
-    const dropzone = ev.target.closest('.kanban-col-container') || ev.target.closest('[id^="col-"]');
-    if (!dropzone) return;
-
-    dropzone.appendChild(cardElement);
-
-    const parentCol = dropzone.closest('.kanban-col');
-    const newStatus = parentCol ? parentCol.dataset.status : null;
-    const taskId = cardElement.dataset.taskId;
-
-    if (!newStatus || cardElement.dataset.status === newStatus) return;
-
-    cardElement.dataset.status = newStatus;
-
-    try {
-        const res = await fetch(`/api/tasks/${taskId}/status`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + token
-            },
-            body: JSON.stringify({ status: newStatus })
-        });
-
-        if (!res.ok) throw new Error('Status update failed');
-        fetchTasks(activeWorkspaceId);
-    } catch (err) {
-        console.error('Status sync error:', err);
-        fetchTasks(activeWorkspaceId);
+function makeActions(task, includeAdminActions) {
+    const actions = document.createElement('div');
+    actions.className = 'nx-task-actions';
+    const add = (icon, name, action) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = name;
+        button.setAttribute('aria-label', `${name}: ${task.title}`);
+        const glyph = document.createElement('i');
+        glyph.className = `bi bi-${icon}`;
+        glyph.setAttribute('aria-hidden', 'true');
+        button.append(glyph);
+        button.addEventListener('click', action);
+        button.disabled = pendingMoves.has(task._id);
+        actions.append(button);
+        return button;
+    };
+    add('arrow-left-right', 'Move task', event => openMoveModal(task._id, event));
+    if (isAdmin && includeAdminActions) {
+        add('pencil', 'Edit task', () => openEditModal(task._id));
+        add('trash', 'Delete task', () => deleteTask(task._id)).classList.add('nx-delete');
     }
+    return actions;
 }
 
-// Initialize Dropzones (attaches dragover and drop to columns)
-function initKanbanDropzones() {
-    const columns = document.querySelectorAll('.kanban-col');
-    columns.forEach((col) => {
-        const targetContainer = col.querySelector('div[id^="col-"]');
-        if (targetContainer) {
-            targetContainer.ondragover = dragoverHandler;
-            targetContainer.ondrop = dropHandler;
+function makeTaskCard(task) {
+    const card = document.createElement('article');
+    card.className = 'nx-task';
+    card.dataset.taskId = task._id;
+    card.draggable = !pendingMoves.has(task._id);
+    card.classList.toggle('is-pending', !card.draggable);
+    const top = document.createElement('div');
+    top.className = 'nx-task-top';
+    top.append(makeTaskTitle(task), makeActions(task, false));
+    const meta = document.createElement('div');
+    meta.className = 'nx-task-meta';
+    meta.append(makePriority(task.priority), makeAssignee(task));
+    card.append(top, meta);
+    card.addEventListener('dragstart', event => {
+        draggedTaskId = task._id;
+        event.dataTransfer.setData('text/plain', task._id);
+        event.dataTransfer.effectAllowed = 'move';
+        card.classList.add('is-dragging');
+    });
+    card.addEventListener('dragend', () => {
+        card.classList.remove('is-dragging');
+        clearDrag();
+    });
+    return card;
+}
+
+function visibleTasks() {
+    return assignedFilter.checked
+        ? currentTasksCache.filter(task => assigneeId(task) === (user.id || user._id))
+        : currentTasksCache;
+}
+
+function renderTasks() {
+    const region = document.getElementById('taskView');
+    region.classList.toggle('hidden', !tasksReady);
+    if (!tasksReady) document.getElementById('noTasks').classList.add('hidden');
+    const list = view === 'list';
+    document.getElementById('kanbanBoard').classList.toggle('hidden', list);
+    document.getElementById('kanbanMobileTabs').classList.toggle('hidden', list);
+    document.getElementById('taskListView').classList.toggle('hidden', !list);
+    document.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === view)));
+    updateOverview();
+    if (!tasksReady) return;
+
+    const tasks = visibleTasks();
+    const empty = document.getElementById('noTasks');
+    empty.classList.toggle('hidden', tasks.length > 0);
+    document.getElementById('noTasksTitle').textContent = assignedFilter.checked ? 'You’re all caught up!' : 'No tasks in this workspace yet';
+    document.getElementById('noTasksMessage').textContent = assignedFilter.checked
+        ? 'Turn off My tasks to see the full workspace board.'
+        : isAdmin ? 'Add a task to give your team a next step.' : 'Log your work when you’re ready.';
+    for (const [status, key] of Object.entries(laneIds)) {
+        const lane = document.getElementById(`col-${key}`);
+        const cards = tasks.filter(task => task.status === status);
+        lane.replaceChildren(...(list ? [] : cards.map(makeTaskCard)));
+        if (!cards.length && !list) {
+            const empty = document.createElement('p');
+            empty.className = 'nx-column-empty';
+            empty.textContent = assignedFilter.checked ? 'No assigned tasks here.' : 'No tasks here yet.';
+            lane.append(empty);
         }
+        document.getElementById(`count-${key}`).textContent = cards.length;
+        document.getElementById(`tab-count-${key}`).textContent = cards.length;
+    }
+    const rows = document.getElementById('taskRows');
+    rows.replaceChildren();
+    if (list) {
+        for (const task of tasks) {
+            const row = rows.insertRow();
+            row.dataset.taskId = task._id;
+            row.insertCell().append(makeTaskTitle(task));
+            row.insertCell().append(makeAssignee(task));
+            row.insertCell().textContent = task.status;
+            row.insertCell().append(makePriority(task.priority));
+            row.insertCell().append(makeActions(task, true));
+        }
+        if (!tasks.length) {
+            const cell = rows.insertRow().insertCell();
+            cell.colSpan = 5;
+            cell.textContent = assignedFilter.checked ? 'No assigned tasks in this workspace.' : 'No tasks in this workspace yet.';
+        }
+    }
+}
+
+async function fetchTasks(workspaceId) {
+    if (!workspaceId || workspaceId !== activeWorkspaceId) return;
+    const request = ++taskRequest;
+    const region = document.getElementById('taskView');
+    region.setAttribute('aria-busy', 'true');
+    if (!tasksReady) {
+        renderTasks();
+        reportTaskState('Loading tasks…');
+    }
+    try {
+        const res = await fetch(`/api/tasks/workspace/${workspaceId}`, { headers: { Authorization: 'Bearer ' + token } });
+        if (request !== taskRequest || workspaceId !== activeWorkspaceId) return;
+        if (res.status === 401) {
+            location.replace('/signin.html');
+            return;
+        }
+        if (res.status === 403 || res.status === 404) {
+            currentTasksCache = [];
+            tasksReady = false;
+            renderTasks();
+            document.getElementById('workspaceActionButtons').classList.add('hidden');
+            document.getElementById('boardTools').classList.add('hidden');
+            document.getElementById('addTaskSection').classList.add('hidden');
+            document.getElementById('addMemberSection').classList.add('hidden');
+            reportTaskState(res.status === 403 ? 'You don’t have access to this board.' : 'This workspace is no longer available.', true);
+            return;
+        }
+        if (!res.ok) throw new Error('Tasks couldn’t load.');
+        const data = await res.json();
+        if (request !== taskRequest || workspaceId !== activeWorkspaceId) return;
+        currentTasksCache = Array.isArray(data) ? data : data.tasks || [];
+        tasksReady = true;
+        renderTasks();
+        reportTaskState();
+    } catch (error) {
+        if (request !== taskRequest || workspaceId !== activeWorkspaceId) return;
+        console.error('Failed to load tasks:', error);
+        renderTasks();
+        reportTaskState(tasksReady ? 'Tasks couldn’t refresh. Showing the last loaded tasks.' : 'Tasks couldn’t load. Check your access and connection.', true, true);
+    } finally {
+        if (request === taskRequest) region.setAttribute('aria-busy', 'false');
+    }
+}
+
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
+    view = button.dataset.view;
+    localStorage.setItem('nexus.taskView', view);
+    renderTasks();
+}));
+assignedFilter.addEventListener('change', renderTasks);
+
+function clearDrag() {
+    document.querySelectorAll('.nx-drop-target').forEach(column => column.classList.remove('nx-drop-target'));
+    draggedTaskId = null;
+}
+
+function initKanbanDropzones() {
+    document.querySelectorAll('.kanban-col').forEach(column => {
+        const status = column.dataset.status;
+        column.addEventListener('dragover', event => {
+            const task = currentTasksCache.find(item => item._id === draggedTaskId);
+            if (!task || task.status === status || pendingMoves.has(task._id)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            column.classList.add('nx-drop-target');
+        });
+        column.addEventListener('dragleave', event => {
+            if (!column.contains(event.relatedTarget)) column.classList.remove('nx-drop-target');
+        });
+        column.addEventListener('drop', event => {
+            if (!draggedTaskId) return;
+            event.preventDefault();
+            const taskId = draggedTaskId;
+            clearDrag();
+            executeMove(taskId, status);
+        });
     });
 }
 
 // ----------------- Edit Modal Logic (Admin Only) -----------------
 
 window.openEditModal = function (taskId) {
+    if (!isAdmin) return;
     const task = currentTasksCache.find((t) => t._id === taskId);
     if (!task) return;
 
@@ -374,11 +521,11 @@ window.openEditModal = function (taskId) {
         ? (typeof task.assignedTo === 'object' ? task.assignedTo._id : task.assignedTo)
         : '';
 
-    document.getElementById('editTaskModal').classList.remove('hidden');
+    showAppDialog(document.getElementById('editTaskModal'), '#editTaskTitle');
 };
 
 const closeEditModal = () => {
-    document.getElementById('editTaskModal').classList.add('hidden');
+    closeAppDialog(document.getElementById('editTaskModal'));
 };
 
 document.getElementById('closeEditModalBtn').addEventListener('click', closeEditModal);
@@ -423,40 +570,59 @@ window.openMoveModal = function (taskId, ev) {
     });
 
     const modal = document.getElementById('moveTaskModal');
-    if (modal) modal.classList.remove('hidden');
+    if (modal) showAppDialog(modal, '#closeMoveModalBtn', ev?.currentTarget);
 };
 
 const closeMoveModal = () => {
     const modal = document.getElementById('moveTaskModal');
-    if (modal) modal.classList.add('hidden');
+    if (modal) closeAppDialog(modal);
 };
 
 async function executeMove(taskId, newStatus) {
     closeMoveModal();
-
+    const task = currentTasksCache.find(item => item._id === taskId);
+    if (!task || !Object.hasOwn(laneIds, newStatus) || task.status === newStatus || pendingMoves.has(taskId)) return;
+    const workspaceId = activeWorkspaceId;
+    const taskSelector = `[data-task-id="${CSS.escape(taskId)}"]`;
+    const taskElement = document.querySelector(`#taskView ${taskSelector}`);
+    const restoreFocus = taskElement?.contains(document.activeElement);
+    pendingMoves.add(taskId);
+    if (taskElement) {
+        taskElement.draggable = false;
+        taskElement.classList.add('is-pending');
+        taskElement.querySelectorAll('.nx-task-actions button').forEach(button => { button.disabled = true; });
+    }
+    reportTaskState('Moving task…');
     try {
         const res = await fetch(`/api/tasks/${taskId}/status`, {
             method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + token
-            },
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
             body: JSON.stringify({ status: newStatus })
         });
-
         if (!res.ok) throw new Error('Status update failed');
-
-        // Seamlessly switch mobile active tab to the destination column
-        if (window.innerWidth < 768) {
-            const targetTab = document.querySelector(`.kanban-tab-btn[data-tab="${newStatus}"]`);
-            if (targetTab) targetTab.click();
+        if (activeWorkspaceId !== workspaceId) return;
+        const updated = await res.json();
+        if (activeWorkspaceId !== workspaceId) return;
+        const current = currentTasksCache.find(item => item._id === taskId);
+        if (current) {
+            current.status = updated.status || newStatus;
+            current.updatedAt = updated.updatedAt || current.updatedAt;
         }
-
-        await fetchTasks(activeWorkspaceId);
-    } catch (err) {
-        console.error('Failed to move task:', err);
-        alert('Could not move task. Please try again.');
-        await fetchTasks(activeWorkspaceId);
+        if (matchMedia('(max-width: 767px)').matches) {
+            document.querySelector(`.kanban-tab-btn[data-tab="${newStatus}"]`)?.click();
+        }
+        reportTaskState(`Task moved to ${newStatus}.`);
+    } catch (error) {
+        console.error('Failed to move task:', error);
+        if (activeWorkspaceId === workspaceId) reportTaskState('Couldn’t move the task. Its original status was kept.', true);
+    } finally {
+        pendingMoves.delete(taskId);
+        if (activeWorkspaceId === workspaceId) {
+            renderTasks();
+            if (restoreFocus && document.activeElement === document.body) {
+                document.querySelector(`#taskView ${taskSelector} .nx-task-title`)?.focus();
+            }
+        }
     }
 }
 
@@ -497,6 +663,7 @@ window.openDetailsModal = function (taskId, ev) {
     const modal = document.getElementById('taskDetailsModal');
     if (!modal) return;
     modal.dataset.taskId = task._id;
+    document.getElementById('detailsDeleteBtn').classList.toggle('hidden', !isAdmin);
 
     // Issue / Bug badge
     const isBug = task.title.toLowerCase().includes('bug') || task.title.toLowerCase().startsWith('[bug]');
@@ -604,12 +771,12 @@ window.openDetailsModal = function (taskId, ev) {
         }
     }
 
-    modal.classList.remove('hidden');
+    showAppDialog(modal, '#closeDetailsModalBtn', ev?.currentTarget);
 };
 
 const closeDetailsModal = () => {
     const modal = document.getElementById('taskDetailsModal');
-    if (modal) modal.classList.add('hidden');
+    if (modal) closeAppDialog(modal);
 };
 
 function initDetailsModalListeners() {
@@ -620,6 +787,11 @@ function initDetailsModalListeners() {
 
     if (closeBtn) closeBtn.addEventListener('click', closeDetailsModal);
     if (cancelBtn) cancelBtn.addEventListener('click', closeDetailsModal);
+
+    document.getElementById('detailsDeleteBtn').addEventListener('click', () => {
+        closeDetailsModal();
+        deleteTask(modal.dataset.taskId);
+    });
 
     if (editBtn) {
         editBtn.addEventListener('click', () => {
@@ -637,14 +809,6 @@ function initDetailsModalListeners() {
         });
     }
 }
-
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-        closeEditModal();
-        closeMoveModal();
-        closeDetailsModal();
-    }
-});
 
 document.getElementById('editTaskForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -689,7 +853,7 @@ document.getElementById('editTaskForm').addEventListener('submit', async (e) => 
 
 // Delete Task (Admin Only)
 window.deleteTask = async function (taskId) {
-    if (!confirm('Are you sure you want to delete this task?')) return;
+    if (!isAdmin || !confirm('Are you sure you want to delete this task?')) return;
 
     try {
         const res = await fetch('/api/tasks/' + taskId, {
@@ -706,6 +870,7 @@ window.deleteTask = async function (taskId) {
         }
     } catch (err) {
         console.error('Delete task failed:', err);
+        reportTaskState('The task couldn’t be deleted. Try again.', true);
     }
 };
 
@@ -739,11 +904,10 @@ if (createWsForm) {
                 document.getElementById('wsDesc').value = '';
 
                 showSuccessToast('Workspace created successfully!');
-                await fetchWorkspaces();
-                const newWorkspace = data.workspace || data;
-                if (newWorkspace && newWorkspace._id) {
-                    selectWorkspace(newWorkspace);
-                }
+                document.getElementById('adminCreateWorkspaceCard').classList.add('hidden');
+                createWorkspaceToggle.setAttribute('aria-expanded', 'false');
+                await fetchWorkspaces((data.workspace || data)._id);
+                document.getElementById('currentWorkspaceTitle').focus();
             } else {
                 showFormError(data.message || 'Failed to create workspace', 'createWsAlert');
             }
@@ -800,6 +964,8 @@ document.getElementById('createTaskForm').addEventListener('submit', async (e) =
             document.getElementById('taskTitle').value = '';
             document.getElementById('taskDesc').value = '';
             document.getElementById('addTaskSection').classList.add('hidden');
+            document.getElementById('openTaskFormBtn').setAttribute('aria-expanded', 'false');
+            document.getElementById('openTaskFormBtn').focus();
             showSuccessToast('Task created successfully!');
             fetchTasks(activeWorkspaceId);
         } else {
@@ -847,6 +1013,7 @@ document.getElementById('inviteMemberForm')?.addEventListener('submit', async (e
             setTimeout(() => {
                 msg.classList.add('hidden');
                 document.getElementById('addMemberSection')?.classList.add('hidden');
+                document.getElementById('openMemberModalBtn').setAttribute('aria-expanded', 'false');
             }, 2500);
         } else {
             msg.className = 'text-xs mt-2 text-red-600 font-medium';
@@ -869,8 +1036,10 @@ function initMobileKanbanTabs() {
     tabs.forEach((tab) => {
         tab.addEventListener('click', () => {
             const targetStatus = tab.dataset.tab;
-            tabs.forEach((t) => t.classList.remove('active'));
-            tab.classList.add('active');
+            tabs.forEach(item => {
+                item.classList.toggle('active', item === tab);
+                item.setAttribute('aria-pressed', String(item === tab));
+            });
 
             cols.forEach((col) => {
                 if (col.dataset.status === targetStatus) {
@@ -883,22 +1052,6 @@ function initMobileKanbanTabs() {
     });
 }
 
-function initMobileWorkspaceCollapse() {
-    const toggleBtn = document.getElementById('toggleWsBtn');
-    const container = document.getElementById('workspaceListContainer');
-    const toggleText = document.getElementById('wsToggleText');
-    const toggleIcon = document.getElementById('wsToggleIcon');
-
-    if (toggleBtn && container) {
-        toggleBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const isHidden = container.classList.toggle('hidden-on-mobile');
-            if (toggleText) toggleText.textContent = isHidden ? 'Show' : 'Hide';
-            if (toggleIcon) toggleIcon.className = isHidden ? 'bi bi-chevron-down ml-1' : 'bi bi-chevron-up ml-1';
-        });
-    }
-}
-
 // Live validation for forms
 ['#createWorkspaceForm', '#inviteMemberForm', '#createTaskForm', '#editTaskForm'].forEach((f) => {
     if (typeof bindLiveValidation === 'function') bindLiveValidation(f);
@@ -907,7 +1060,6 @@ function initMobileWorkspaceCollapse() {
 // Boot Application
 initKanbanDropzones();
 initMobileKanbanTabs();
-initMobileWorkspaceCollapse();
 initMoveModalListeners();
 initDetailsModalListeners();
 fetchWorkspaces();
