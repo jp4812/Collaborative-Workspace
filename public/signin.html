@@ -208,32 +208,6 @@
                         </div>
                     </div>
 
-                    <!-- ================= 2FA LOGIN OTP VIEW ================= -->
-                    <div id="loginOtpSection" class="mt-7 hidden space-y-6">
-                        <div class="text-center">
-                            <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-brand">
-                                <i class="bi bi-shield-lock text-xl"></i>
-                            </div>
-                            <h2 class="font-display text-xl font-semibold">Two-step verification</h2>
-                            <p class="mt-1 text-sm text-slate-600">Enter the 6-digit code sent to <strong id="loginTargetEmail"></strong>.</p>
-                        </div>
-
-                        <div>
-                            <div id="loginOtpContainer"></div>
-                            <p id="loginOtpError" class="nx-error hidden mx-auto mt-3 justify-center text-center" role="alert"></p>
-                        </div>
-
-                        <button type="button" id="verifyLoginOtpBtn"
-                            class="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand text-[15px] font-semibold text-white outline-none transition hover:bg-brand-hover focus-visible:ring-4 focus-visible:ring-brand/30 active:bg-brand-deep">
-                            Verify & Sign in
-                        </button>
-
-                        <div class="flex items-center justify-between text-xs pt-2">
-                            <button type="button" id="loginResendBtn" class="font-semibold text-brand hover:underline disabled:opacity-50">Resend code</button>
-                            <button type="button" id="cancelLoginOtpBtn" class="text-slate-500 hover:text-slate-700">Back to sign in</button>
-                        </div>
-                    </div>
-
                     <!-- ================= PASSWORD RESET FLOW ================= -->
                     <div id="resetSection" class="mt-7 hidden">
                         <!-- Stage 1: Request Reset Code -->
@@ -404,11 +378,9 @@
             history.replaceState(null, '', window.location.pathname);
         })();
 
-        // Navigation between Sign In, Password Reset, and 2FA
-        let currentLoginToken = null;
+        // Navigation between sign-in and password reset
         let currentResetToken = null;
         let resetEmailValue = '';
-        let loginOtpInput = null;
         let resetOtpInput = null;
 
         const errorAlert = document.getElementById('errorAlert');
@@ -432,7 +404,6 @@
             document.getElementById('mainSigninContainer').classList.remove('hidden');
             document.getElementById('registerOrgFooter').classList.remove('hidden');
             document.getElementById('resetSection').classList.add('hidden');
-            document.getElementById('loginOtpSection').classList.add('hidden');
         }
 
         function showForgotPwView() {
@@ -441,7 +412,6 @@
             document.getElementById('signinHeader').classList.add('hidden');
             document.getElementById('mainSigninContainer').classList.add('hidden');
             document.getElementById('registerOrgFooter').classList.add('hidden');
-            document.getElementById('loginOtpSection').classList.add('hidden');
 
             document.getElementById('resetSection').classList.remove('hidden');
             document.getElementById('resetStage1').classList.remove('hidden');
@@ -459,11 +429,6 @@
                 e.preventDefault();
                 showSignInView();
             });
-        });
-
-        document.getElementById('cancelLoginOtpBtn')?.addEventListener('click', (e) => {
-            e.preventDefault();
-            showSignInView();
         });
 
         // Bind live validation
@@ -507,33 +472,6 @@
                     return;
                 }
 
-                // If 2FA OTP is required for this account
-                if (data.otpRequired) {
-                    currentLoginToken = data.loginToken;
-                    document.getElementById('loginTargetEmail').textContent = data.email || maskEmail(email);
-
-                    document.getElementById('signinHeader').classList.add('hidden');
-                    document.getElementById('mainSigninContainer').classList.add('hidden');
-                    document.getElementById('registerOrgFooter').classList.add('hidden');
-                    document.getElementById('loginOtpSection').classList.remove('hidden');
-
-                    if (!loginOtpInput) {
-                        loginOtpInput = new OtpInput('#loginOtpContainer', {
-                            errorElement: '#loginOtpError',
-                            resendButton: '#loginResendBtn',
-                            onComplete: (code) => handleVerifyLoginOtp(code),
-                            onResend: () => handleResendLoginOtp()
-                        });
-                    }
-                    loginOtpInput.clear();
-                    loginOtpInput.focus();
-                    loginOtpInput.startCooldown(60);
-
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = originalBtnContent;
-                    return;
-                }
-
                 // Standard login success: store token & redirect
                 localStorage.setItem('token', data.token);
                 localStorage.setItem('user', JSON.stringify(data.user));
@@ -545,58 +483,6 @@
                 submitBtn.innerHTML = originalBtnContent;
             }
         });
-
-        // 2FA Login OTP Verify
-        async function handleVerifyLoginOtp(code) {
-            if (!code || code.length !== 6) {
-                if (loginOtpInput) loginOtpInput.setError('Please enter all 6 digits.');
-                return;
-            }
-
-            const btn = document.getElementById('verifyLoginOtpBtn');
-            const originalText = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '<span class="inline-block size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span> Verifying…';
-            if (loginOtpInput) loginOtpInput.clearError();
-
-            try {
-                const res = await fetch('/api/auth/login/verify', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        loginToken: currentLoginToken,
-                        code
-                    })
-                });
-
-                const data = await res.json();
-                if (!res.ok) {
-                    if (loginOtpInput) loginOtpInput.setError(data.message || 'Invalid or expired code.');
-                    btn.disabled = false;
-                    btn.innerHTML = originalText;
-                    return;
-                }
-
-                localStorage.setItem('token', data.token);
-                localStorage.setItem('user', JSON.stringify(data.user));
-                try { if (data.user && data.user.name) localStorage.setItem('nx_last_name', data.user.name); } catch (e) { }
-                window.location.href = '/dashboard.html';
-            } catch (err) {
-                if (loginOtpInput) loginOtpInput.setError('Could not connect to the server. Check your connection and try again.');
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-            }
-        }
-
-        document.getElementById('verifyLoginOtpBtn')?.addEventListener('click', () => {
-            if (loginOtpInput) handleVerifyLoginOtp(loginOtpInput.getValue());
-        });
-
-        async function handleResendLoginOtp() {
-            if (loginOtpInput) {
-                loginOtpInput.setError('To receive a fresh sign-in code, please return to sign in and re-enter your credentials.');
-            }
-        }
 
         // =====================================================================
         // PASSWORD RESET FLOW

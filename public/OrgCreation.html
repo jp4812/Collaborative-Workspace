@@ -88,7 +88,7 @@
 
             <div class="relative">
                 <h2 class="font-display text-4xl font-semibold leading-tight tracking-tight">Set up your organization’s workspace.</h2>
-                <p class="mt-4 max-w-sm text-base leading-relaxed text-white/80">Four quick steps. Your team signs in with their company email.</p>
+                <p class="mt-4 max-w-sm text-base leading-relaxed text-white/80">Three quick steps. Your team signs in with their company email.</p>
 
                 <!-- Vertical stepper -->
                 <ol id="sideSteps" class="mt-10 space-y-6">
@@ -102,11 +102,7 @@
                     </li>
                     <li data-side="3" class="flex items-start gap-4">
                         <span class="side-dot mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"></span>
-                        <div><p class="side-title font-display text-lg font-semibold">Review</p><p class="text-sm text-white/65">Check details</p></div>
-                    </li>
-                    <li data-side="4" class="flex items-start gap-4">
-                        <span class="side-dot mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"></span>
-                        <div><p class="side-title font-display text-lg font-semibold">Verify</p><p class="text-sm text-white/65">Confirm administrator email</p></div>
+                        <div><p class="side-title font-display text-lg font-semibold">Review</p><p class="text-sm text-white/65">Check details and create</p></div>
                     </li>
                 </ol>
             </div>
@@ -136,13 +132,12 @@
                             <span class="mob-bar h-1.5 flex-1 rounded-full bg-slate-200"></span>
                             <span class="mob-bar h-1.5 flex-1 rounded-full bg-slate-200"></span>
                             <span class="mob-bar h-1.5 flex-1 rounded-full bg-slate-200"></span>
-                            <span class="mob-bar h-1.5 flex-1 rounded-full bg-slate-200"></span>
                         </div>
                     </div>
 
                     <!-- Header -->
                     <header class="mb-8">
-                        <p id="stepEyebrow" class="text-sm font-semibold uppercase tracking-widest text-brand">Step 1 of 4</p>
+                        <p id="stepEyebrow" class="text-sm font-semibold uppercase tracking-widest text-brand">Step 1 of 3</p>
                         <h1 id="stepTitle" class="mt-1 font-display text-3xl font-semibold tracking-tight">Organization details</h1>
                         <p id="stepSub" class="mt-2 text-sm text-slate-600">Tell us about your company.</p>
                     </header>
@@ -257,44 +252,11 @@
                             </div>
                         </fieldset>
 
-                        <!-- ===== STEP 4: VERIFY OTP ===== -->
-                        <fieldset class="nx-step" data-step="4">
-                            <legend class="sr-only">Verify email address</legend>
-                            <div class="space-y-6 text-center py-4">
-                                <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-brand">
-                                    <i class="bi bi-shield-check text-2xl"></i>
-                                </div>
-                                <div>
-                                    <h2 class="font-display text-xl font-semibold">Enter your 6-digit code</h2>
-                                    <p class="mt-1 text-sm text-slate-600">
-                                        We sent a verification code to <strong id="otp_target_email" class="text-ink">your email</strong>.
-                                    </p>
-                                    <p class="mt-1 text-xs text-slate-500">
-                                        Wrong email? <button type="button" id="change_email_btn" class="font-semibold text-brand hover:underline">Change email</button>
-                                    </p>
-                                </div>
-
-                                <!-- Reusable 6-digit OTP Box Container -->
-                                <div class="py-2">
-                                    <div id="registerOtpContainer"></div>
-                                    <p id="registerOtpError" class="nx-error hidden mx-auto mt-3 justify-center text-center" role="alert"></p>
-                                </div>
-
-                                <div class="flex flex-col sm:flex-row items-center justify-center gap-2 text-sm text-slate-500">
-                                    <span>Didn't receive the code?</span>
-                                    <button type="button" id="registerResendBtn" class="font-semibold text-brand hover:underline disabled:opacity-50">
-                                        Resend code
-                                    </button>
-                                </div>
-                            </div>
-                        </fieldset>
-
                         <!-- ===== ACTIONS ===== -->
                         <div class="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <button type="button" id="backBtn" class="nx-btn invisible border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 focus-visible:ring-brand/20"><i class="bi bi-arrow-left"></i> Back</button>
                             <button type="button" id="nextBtn" class="nx-btn bg-brand text-white shadow-lg shadow-brand/25 hover:-translate-y-0.5 hover:bg-brand-hover focus-visible:ring-brand/30">Continue <i class="bi bi-arrow-right"></i></button>
                             <button type="submit" id="submit_button" class="nx-btn hidden bg-brand text-white shadow-lg shadow-brand/25 hover:-translate-y-0.5 hover:bg-brand-hover focus-visible:ring-brand/30"><span>Register Organization</span> <i class="bi bi-check2-circle text-lg"></i></button>
-                            <button type="button" id="verifyOtpBtn" class="nx-btn hidden bg-brand text-white shadow-lg shadow-brand/25 hover:-translate-y-0.5 hover:bg-brand-hover focus-visible:ring-brand/30"><span>Verify & Create</span> <i class="bi bi-arrow-right"></i></button>
                         </div>
                     </form>
                 </div>
@@ -306,15 +268,12 @@
 
     <!-- Form Validation & Error Handling Module -->
     <script src="/js/form-errors.js"></script>
-    <script src="/js/otp-input.js"></script>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const TOTAL = 4;
+            const TOTAL = 3;
             let step = 1;
             let succeeded = false;
-            let currentPendingToken = null;
-            let registerOtpInput = null;
 
             const $ = (id) => document.getElementById(id);
             const form = $('org_registration_form');
@@ -324,7 +283,6 @@
             const submitBtn = $('submit_button');
             const nextBtn = $('nextBtn');
             const backBtn = $('backBtn');
-            const verifyOtpBtn = $('verifyOtpBtn');
 
             const orgNameInput = $('org_name');
             const orgIdInput = $('org_id');
@@ -336,8 +294,7 @@
             const META = {
                 1: { title: 'Organization details', sub: 'Tell us about your company.' },
                 2: { title: 'Administrator account', sub: 'This person will manage the workspace.' },
-                3: { title: 'Review and create', sub: 'Check everything before you register.' },
-                4: { title: 'Verify your email', sub: 'Enter the 6-digit code sent to your email.' }
+                3: { title: 'Review and create', sub: 'Check everything before you register.' }
             };
 
             /* ---------- step UI ---------- */
@@ -348,10 +305,9 @@
                 $('stepTitle').textContent = META[n].title;
                 $('stepSub').textContent = META[n].sub;
 
-                backBtn.classList.toggle('invisible', n === 1 || n === 4);
-                nextBtn.classList.toggle('hidden', n >= 3);
-                submitBtn.classList.toggle('hidden', n !== 3);
-                verifyOtpBtn.classList.toggle('hidden', n !== 4);
+                backBtn.classList.toggle('invisible', n === 1);
+                nextBtn.classList.toggle('hidden', n === TOTAL);
+                submitBtn.classList.toggle('hidden', n !== TOTAL);
 
                 // Side stepper (desktop)
                 document.querySelectorAll('[data-side]').forEach((li) => {
@@ -385,29 +341,11 @@
                 }
                 if (n === 3) buildReview();
 
-                if (n === 4) {
-                    initOtpComponent();
-                } else {
-                    const first = document.querySelector('.nx-step.active input, .nx-step.active button[data-goto]');
-                    if (first && n !== 3) setTimeout(() => first.focus({ preventScroll: true }), 60);
-                }
+                const first = document.querySelector('.nx-step.active input, .nx-step.active button[data-goto]');
+                if (first && n !== 3) setTimeout(() => first.focus({ preventScroll: true }), 60);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
             window.setStep = setStep;
-
-            function initOtpComponent() {
-                if (!registerOtpInput) {
-                    registerOtpInput = new OtpInput('#registerOtpContainer', {
-                        errorElement: '#registerOtpError',
-                        resendButton: '#registerResendBtn',
-                        onComplete: (code) => handleVerifyOtp(code),
-                        onResend: () => handleResendOtp()
-                    });
-                }
-                registerOtpInput.clear();
-                registerOtpInput.focus();
-                registerOtpInput.startCooldown(60);
-            }
 
             /* ---------- review summary ---------- */
             function row(label, value) {
@@ -514,11 +452,6 @@
                 setStep(step - 1);
             });
 
-            $('change_email_btn')?.addEventListener('click', () => {
-                clearFormError(errorAlert);
-                setStep(2);
-            });
-
             document.querySelectorAll('[data-goto]').forEach((b) => {
                 b.addEventListener('click', () => {
                     clearFormError(errorAlert);
@@ -526,25 +459,12 @@
                 });
             });
 
-            verifyOtpBtn.addEventListener('click', () => {
-                if (registerOtpInput) {
-                    const code = registerOtpInput.getValue();
-                    handleVerifyOtp(code);
-                }
-            });
-
-            /* ---------- Step 3: Register organization & issue OTP ---------- */
+            /* ---------- Step 3: Register organization ---------- */
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
 
-                // If on Step 4, delegate to OTP verify
-                if (step === 4) {
-                    if (registerOtpInput) handleVerifyOtp(registerOtpInput.getValue());
-                    return;
-                }
-
                 // Enter on steps 1-2 moves to next step
-                if (step < 3) {
+                if (step < TOTAL) {
                     const currentStepContainer = document.querySelector(`.nx-step[data-step="${step}"]`);
                     if (validateGroup(currentStepContainer)) {
                         setStep(step + 1);
@@ -577,7 +497,7 @@
 
                 submitBtn.disabled = true;
                 backBtn.disabled = true;
-                submitBtn.innerHTML = '<span class="inline-block animate-spin">⟳</span> <span>Sending verification code...</span>';
+                submitBtn.innerHTML = '<span class="inline-block animate-spin">⟳</span> <span>Creating organization...</span>';
 
                 try {
                     const response = await fetch('/api/organizations/register-organization', {
@@ -605,133 +525,26 @@
                         return;
                     }
 
-                    // Success: advance to step 4 OTP verification
-                    currentPendingToken = data.pendingToken;
-                    $('otp_target_email').textContent = data.email || adminEmailInput.value;
-                    setStep(4);
+                    // Success: show message and redirect to sign in
+                    succeeded = true;
+                    successAlert.classList.remove('hidden');
+                    successMessage.textContent = 'Organization and administrator account registered! Redirecting to sign in...';
+                    successAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    submitBtn.innerHTML = '<i class="bi bi-check2-circle"></i> <span>Registered</span>';
+                    setTimeout(() => { window.location.href = '/signin.html'; }, 1800);
 
                 } catch (err) {
                     showFormError(err.message === 'Failed to fetch' || err.message.includes('fetch')
                         ? 'Could not connect to the server. Check your connection and try again.'
                         : (err.message || 'Something went wrong. Please try again.'), errorAlert);
                 } finally {
-                    submitBtn.disabled = false;
-                    backBtn.disabled = false;
-                    submitBtn.innerHTML = '<span>Register Organization</span> <i class="bi bi-check2-circle text-lg"></i>';
+                    if (!succeeded) {
+                        submitBtn.disabled = false;
+                        backBtn.disabled = false;
+                        submitBtn.innerHTML = '<span>Register Organization</span> <i class="bi bi-check2-circle text-lg"></i>';
+                    }
                 }
             });
-
-            /* ---------- Step 4: Verify OTP ---------- */
-            async function handleVerifyOtp(code) {
-                if (!code || code.length !== 6) {
-                    if (registerOtpInput) registerOtpInput.setError('Please enter all 6 digits.');
-                    return;
-                }
-
-                if (!currentPendingToken) {
-                    showFormError('Registration session expired. Please start over.', errorAlert);
-                    setStep(1);
-                    return;
-                }
-
-                const originalBtnContent = verifyOtpBtn.innerHTML;
-                verifyOtpBtn.disabled = true;
-                verifyOtpBtn.innerHTML = '<span class="inline-block animate-spin">⟳</span> <span>Verifying...</span>';
-                clearFormError(errorAlert);
-                if (registerOtpInput) registerOtpInput.clearError();
-
-                try {
-                    const response = await fetch('/api/organizations/register-organization/verify', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            pendingToken: currentPendingToken,
-                            code
-                        })
-                    });
-
-                    let data = {};
-                    const contentType = response.headers.get('content-type');
-                    if (contentType && contentType.includes('application/json')) {
-                        data = await response.json();
-                    }
-
-                    if (!response.ok) {
-                        if (registerOtpInput) {
-                            registerOtpInput.setError(data.message || 'Invalid or expired verification code.');
-                        } else {
-                            showFormError(data.message || 'Verification failed.', errorAlert);
-                        }
-                        return;
-                    }
-
-                    succeeded = true;
-                    successAlert.classList.remove('hidden');
-                    successMessage.textContent = 'Organization and administrator account verified! Redirecting to sign in...';
-                    successAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    verifyOtpBtn.innerHTML = '<i class="bi bi-check2-circle"></i> <span>Verified</span>';
-                    setTimeout(() => { window.location.href = '/signin.html'; }, 2000);
-
-                } catch (err) {
-                    if (registerOtpInput) {
-                        registerOtpInput.setError('Could not connect to the server. Check your connection and try again.');
-                    } else {
-                        showFormError('Could not connect to the server. Check your connection and try again.', errorAlert);
-                    }
-                } finally {
-                    if (!succeeded) {
-                        verifyOtpBtn.disabled = false;
-                        verifyOtpBtn.innerHTML = originalBtnContent;
-                    }
-                }
-            }
-
-            /* ---------- Resend OTP ---------- */
-            async function handleResendOtp() {
-                if (!currentPendingToken) {
-                    showFormError('Session expired. Please restart registration.', errorAlert);
-                    setStep(1);
-                    return;
-                }
-
-                clearFormError(errorAlert);
-                if (registerOtpInput) registerOtpInput.clearError();
-
-                try {
-                    const response = await fetch('/api/organizations/register-organization/resend', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ pendingToken: currentPendingToken })
-                    });
-
-                    let data = {};
-                    const contentType = response.headers.get('content-type');
-                    if (contentType && contentType.includes('application/json')) {
-                        data = await response.json();
-                    }
-
-                    if (!response.ok) {
-                        if (response.status === 429 && data.retryAfterSeconds) {
-                            if (registerOtpInput) registerOtpInput.startCooldown(data.retryAfterSeconds);
-                        }
-                        if (registerOtpInput) {
-                            registerOtpInput.setError(data.message || 'Failed to resend code.');
-                        } else {
-                            showFormError(data.message || 'Failed to resend code.', errorAlert);
-                        }
-                        return;
-                    }
-
-                    if (registerOtpInput) {
-                        registerOtpInput.clear();
-                        registerOtpInput.startCooldown(60);
-                    }
-                } catch (err) {
-                    if (registerOtpInput) {
-                        registerOtpInput.setError('Could not connect to the server. Check your connection and try again.');
-                    }
-                }
-            }
 
             setStep(1);
         });

@@ -43,13 +43,17 @@ async function handleRegisterOrganization(req, res) {
     const adminName = admin_name.trim();
 
     if (admin_password.length < 8) {
-      return res.status(400).json({ message: 'Password must be at least 8 characters long.' });
+      return res.status(400).json({
+        field: 'admin_password',
+        message: 'Password must be at least 8 characters long.'
+      });
     }
 
     // Verify administrator email domain matches company domain
     const emailDomain = adminEmail.split('@')[1];
     if (!emailDomain || (emailDomain !== domain && !emailDomain.endsWith('.' + domain))) {
       return res.status(400).json({
+        field: 'admin_email',
         message: `Administrator email domain (@${emailDomain || 'invalid'}) must match the corporate domain (@${domain}).`
       });
     }
@@ -57,25 +61,37 @@ async function handleRegisterOrganization(req, res) {
     // Check for existing Organization by OrgId
     const existingOrgId = await Organization.findOne({ orgId });
     if (existingOrgId) {
-      return res.status(409).json({ message: `An organization with code "${orgId}" already exists.` });
+      return res.status(409).json({
+        field: 'org_id',
+        message: `An organization with code "${orgId}" already exists.`
+      });
     }
 
     // Check for existing Organization by Name
     const existingOrgName = await Organization.findOne({ orgName });
     if (existingOrgName) {
-      return res.status(409).json({ message: `An organization with name "${orgName}" already exists.` });
+      return res.status(409).json({
+        field: 'org_name',
+        message: `An organization with name "${orgName}" already exists.`
+      });
     }
 
     // Check for existing Organization by Domain
     const existingOrgDomain = await Organization.findOne({ allowedDomains: domain });
     if (existingOrgDomain) {
-      return res.status(409).json({ message: `An organization with domain "@${domain}" is already registered.` });
+      return res.status(409).json({
+        field: 'allowed_domains',
+        message: `An organization with domain "@${domain}" is already registered.`
+      });
     }
 
     // Check for existing User by Email
     const existingUser = await User.findOne({ email: adminEmail });
     if (existingUser) {
-      return res.status(409).json({ message: 'An account with this email address already exists.' });
+      return res.status(409).json({
+        field: 'admin_email',
+        message: 'An account with this email address already exists.'
+      });
     }
 
     // 1. Create the Organization

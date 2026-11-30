@@ -37,9 +37,8 @@ app.get('/', (req, res) => {
 });
 
 // API Routes
-const otpRoutes = require('./routes/otp.routes');
-app.use('/api/auth', otpRoutes);
-app.use('/api/organizations', otpRoutes);
+app.use('/api/organizations', require('./routes/organisation_endpoint'));
+app.use('/api/auth', require('./routes/otp.routes'));
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/workspaces', require('./routes/workspaceRoutes'));
 app.use('/api/tasks', require('./routes/taskRoutes'));

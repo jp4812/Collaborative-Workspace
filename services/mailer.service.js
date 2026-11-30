@@ -25,6 +25,29 @@ function getTransporter() {
   return transporter;
 }
 
+async function sendWithResend(apiKey, message) {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(message),
+    signal: AbortSignal.timeout(8000)
+  });
+
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Resend rejected the OTP email (HTTP ${response.status}).`);
+  }
+
+  const { id } = await response.json();
+  if (typeof id !== 'string' || !id) {
+    throw new Error('Resend did not return an email ID.');
+  }
+  return { success: true, messageId: id };
+}
+
 /**
  * Send branded OTP email or print to console in dev mode
  * @param {Object} params
@@ -34,7 +57,11 @@ function getTransporter() {
  */
 async function sendOtpEmail({ to, code, purpose }) {
   const isProduction = process.env.NODE_ENV === 'production';
-  const mailFrom = process.env.MAIL_FROM || 'Nexus <no-reply@yourdomain.com>';
+  const resendApiKey = process.env.RESEND_API_KEY?.trim();
+  const sender = process.env.MAIL_FROM?.trim();
+  if (resendApiKey && !sender) {
+    throw new Error('MAIL_FROM must use a verified sender when RESEND_API_KEY is configured.');
+  }
   const ttlMinutes = parseInt(process.env.OTP_TTL_MINUTES || '10', 10);
 
   const { subject, html, text } = buildOtpEmail({
@@ -43,6 +70,11 @@ async function sendOtpEmail({ to, code, purpose }) {
     purpose,
     ttlMinutes
   });
+
+  const message = { from: sender || 'Nexus <no-reply@yourdomain.com>', to, subject, text, html };
+  if (resendApiKey) {
+    return sendWithResend(resendApiKey, message);
+  }
 
   const mailClient = getTransporter();
 
@@ -53,16 +85,10 @@ async function sendOtpEmail({ to, code, purpose }) {
   }
 
   if (!mailClient) {
-    throw new Error('SMTP transport is not configured for production environment.');
+    throw new Error('Configure RESEND_API_KEY and MAIL_FROM, or SMTP, before sending production OTP email.');
   }
 
-  const info = await mailClient.sendMail({
-    from: mailFrom,
-    to,
-    subject,
-    text,
-    html
-  });
+  const info = await mailClient.sendMail(message);
 
   return { success: true, messageId: info.messageId };
 }
