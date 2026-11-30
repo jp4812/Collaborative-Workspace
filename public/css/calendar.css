@@ -1,0 +1,236 @@
+/* ==========================================================================
+   Nexus Calendar & Smart Scheduling Styles (Google Calendar + Linear layout)
+   ========================================================================== */
+
+@media (min-width: 901px) {
+  .nx-main.nx-cal-page {
+    height: 100dvh;
+    max-width: none;
+    padding: 14px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 900px) {
+  .nx-main.nx-cal-page {
+    padding: 12px 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+.nx-cal-page > * + * {
+  margin-top: 10px;
+}
+
+.nx-calendar-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.nx-calendar-shell.sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nx-calendar-shell.sidebar-collapsed .nx-cal-aside {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .nx-calendar-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nx-cal-aside {
+    display: none;
+  }
+  .nx-calendar-shell.mobile-aside-open .nx-cal-aside {
+    display: flex;
+  }
+}
+
+.nx-cal-aside {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.nx-cal-main {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#nexusFullCalendar {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  #nexusFullCalendar {
+    min-height: 520px;
+  }
+}
+
+/* Toolbar Controls (34–36px compact height) */
+.nx-cal-ctrl {
+  height: 34px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.nx-cal-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 45;
+  width: 276px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px;
+  box-shadow: 0 12px 28px -6px rgba(20, 18, 61, 0.14);
+}
+
+/* FullCalendar Theme Overrides */
+.fc {
+  --fc-border-color: #eef2f6;
+  --fc-today-bg-color: rgba(59, 47, 217, 0.04);
+  --fc-now-indicator-color: #3b2fd9;
+  --fc-page-bg-color: #ffffff;
+  --fc-neutral-bg-color: #f8fafc;
+  font-family: var(--font-sans, 'Inter', sans-serif);
+  font-size: 0.78rem;
+  height: 100%;
+}
+
+.fc .fc-col-header-cell-cushion {
+  padding: 6px 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  text-decoration: none;
+}
+
+.fc .fc-daygrid-day-frame {
+  transition: background-color 120ms ease;
+}
+.fc .fc-daygrid-day:hover .fc-daygrid-day-frame {
+  background: rgba(59, 47, 217, 0.025);
+}
+
+.fc .fc-daygrid-day-number {
+  font-size: 0.73rem;
+  font-weight: 500;
+  color: #475569;
+  padding: 4px 7px;
+  text-decoration: none;
+}
+
+.fc .fc-day-today .fc-daygrid-day-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 3px;
+  border-radius: 9999px;
+  background: #3b2fd9;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.fc .fc-event {
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: filter 150ms ease;
+}
+.fc .fc-event:hover {
+  filter: brightness(0.95);
+}
+
+.fc .fc-list-event:hover td {
+  background: #f8fafc;
+}
+
+/* Mini Calendar */
+.nx-mini-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 1px;
+  text-align: center;
+}
+.nx-mini-day {
+  height: 24px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.nx-mini-day:hover {
+  background: #f1f0fe;
+  color: #3b2fd9;
+}
+.nx-mini-day.is-today {
+  background: #3b2fd9;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Smart Schedule Timeline */
+.nx-fb-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.nx-fb-track {
+  position: relative;
+  height: 20px;
+  border-radius: 6px;
+  background: #ecfdf5;
+  border: 1px solid #d1fae5;
+  overflow: hidden;
+}
+.nx-fb-busy {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #cbd5e1;
+  border-right: 1px solid #94a3b8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc .fc-event,
+  .nx-mini-day,
+  .fc .fc-daygrid-day-frame {
+    transition: none !important;
+  }
+}

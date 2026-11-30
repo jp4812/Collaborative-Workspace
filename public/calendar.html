@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus — Calendar & Smart Scheduling</title>
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="/images/logo-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Space+Grotesk:wght@500..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/app-shell.css">
+    <link rel="stylesheet" href="/css/calendar.css">
+    <style type="text/tailwindcss">
+        @theme {
+            --color-primary: #3b2fd9;
+            --color-primary-hover: #2f25b8;
+            --color-ink: #14123d;
+            --color-ground: #f6f6fb;
+            --font-sans: 'Inter', system-ui, sans-serif;
+            --font-display: 'Space Grotesk', 'Inter', sans-serif;
+        }
+    </style>
+</head>
+
+<body class="nx-app bg-ground min-h-screen text-ink flex flex-col">
+
+    <!-- Branded Full-Page Loader -->
+    <div id="nxLoader" class="nx-loader" role="status" aria-live="polite">
+        <svg width="88" height="88" viewBox="0 0 96 96" aria-hidden="true">
+            <rect width="96" height="96" rx="26" fill="#3b2fd9"/>
+            <path class="nx-line" pathLength="100" d="M28 68 L28 28 L68 68 L68 28"
+                  fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle class="nx-node" cx="28" cy="68" r="9" fill="#fff" stroke="#3b2fd9" stroke-width="4"/>
+            <circle class="nx-node" cx="68" cy="28" r="9" fill="#fff" stroke="#3b2fd9" stroke-width="4"/>
+            <circle class="nx-node" cx="28" cy="28" r="9" fill="#2de0c4" stroke="#3b2fd9" stroke-width="4"/>
+            <circle class="nx-node" cx="68" cy="68" r="9" fill="#2de0c4" stroke="#3b2fd9" stroke-width="4"/>
+        </svg>
+        <p class="font-display text-sm font-medium text-slate-600">Loading Calendar…</p>
+    </div>
+
+    <header class="nx-mobile-top">
+        <a href="/dashboard.html" class="nx-brand"><img src="/images/nexus-logo.png" height="32" width="32" alt="">Nexus</a>
+        <span>Calendar</span>
+        <button type="button" id="mobileMenuBtn" class="nx-icon" aria-label="Open navigation" aria-expanded="false" aria-controls="appSidebar"><span aria-hidden="true" class="material-symbols-rounded">menu</span></button>
+    </header>
+    <button type="button" id="sidebarScrim" class="nx-sidebar-scrim" aria-label="Close navigation" tabindex="-1" hidden></button>
+
+    <aside id="appSidebar" class="nx-sidebar" aria-label="Workspace navigation">
+        <div class="nx-sidebar-top">
+            <a href="/dashboard.html" class="nx-brand" title="Nexus overview"><img src="/images/nexus-logo.png" height="34" width="34" alt=""><span>Nexus</span></a>
+            <button type="button" id="collapseSidebar" class="nx-nav-icon" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="sidebarNavigation" title="Collapse sidebar"><span aria-hidden="true" class="material-symbols-rounded">dock_to_right</span></button>
+        </div>
+        <p id="sidebarOrganization" class="nx-org" hidden></p>
+        <nav id="sidebarNavigation" aria-label="Application">
+            <div class="nx-nav-group">
+                <p class="nx-group-heading">General</p>
+                <a class="nx-nav-link" href="/dashboard.html" title="Overview"><span aria-hidden="true" class="material-symbols-rounded">grid_view</span><span>Overview</span></a>
+                <a class="nx-nav-link" href="/calendar.html" aria-current="page" title="Calendar"><i data-lucide="calendar-days" class="w-[17px] h-[17px] shrink-0" aria-hidden="true"></i><span>Calendar</span></a>
+            </div>
+            <a class="nx-nav-link" href="/dashboard.html#workspace" title="Workspaces"><span aria-hidden="true" class="material-symbols-rounded">view_kanban</span><span>Workspaces</span></a>
+            <div class="nx-nav-group">
+                <p class="nx-group-heading">Team</p>
+                <a class="nx-nav-link" href="/members.html" title="Team"><span aria-hidden="true" class="material-symbols-rounded">group</span><span>Team Directory</span></a>
+                <a id="navAnalyticsLink" class="nx-nav-link hidden" href="/analytics.html" title="Analytics"><span aria-hidden="true" class="material-symbols-rounded">bar_chart</span><span>Analytics</span></a>
+            </div>
+        </nav>
+        <div class="nx-account">
+            <button type="button" id="sidebarProfileBtn" class="nx-account-btn" title="View my profile" aria-label="View my profile">
+                <span class="nx-account-avatar" id="userInitials" aria-hidden="true"></span>
+                <div class="nx-account-text"><strong id="userName"></strong><span id="userRoleBadge"></span></div>
+            </button>
+            <button id="logoutBtn" type="button" class="nx-nav-icon" title="Log out" aria-label="Log out"><span aria-hidden="true" class="material-symbols-rounded">logout</span></button>
+        </div>
+    </aside>
+
+    <main class="nx-main nx-secondary nx-cal-page">
+
+        <!-- Due In-App Reminders Banner -->
+        <div id="dueRemindersBanner" class="hidden space-y-1.5 flex-none" role="status"></div>
+
+        <!-- Compact Two-Row Header -->
+        <header class="flex-none space-y-2">
+            <!-- Row 1: Heading + Primary Actions -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h1 class="font-display text-xl font-semibold tracking-tight text-ink">Calendar</h1>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="openWorkingHoursBtn" class="nx-cal-ctrl border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:border-slate-300 hover:text-ink inline-flex items-center gap-1.5 transition">
+                        <i data-lucide="clock" class="w-3.5 h-3.5 text-slate-500"></i> <span>Working Hours</span>
+                    </button>
+                    <button type="button" id="findTimeHeaderBtn" class="nx-cal-ctrl border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:border-slate-300 hover:text-ink inline-flex items-center gap-1.5 transition">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-primary"></i> <span>Find a Time</span>
+                    </button>
+                    <button type="button" id="newEventBtn" class="nx-cal-ctrl bg-primary hover:bg-primary-hover text-white font-medium px-3.5 inline-flex items-center gap-1.5 transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> <span>New Event</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Row 2: Navigation, Month/Year, Search, Filter Popover & View Switcher -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="toggleCalSidebarBtn" class="nx-cal-ctrl w-[34px] border border-slate-200 bg-white text-slate-600 hover:text-ink inline-flex items-center justify-center transition" title="Toggle calendar sidebar" aria-label="Toggle calendar sidebar">
+                    <i data-lucide="panel-left" class="w-4 h-4"></i>
+                </button>
+                <button type="button" id="calTodayBtn" class="nx-cal-ctrl border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:border-slate-300 hover:text-ink transition">Today</button>
+                <div class="inline-flex items-center rounded-lg border border-slate-200 bg-white h-[34px]">
+                    <button type="button" id="calPrevBtn" class="px-2 h-full text-slate-500 hover:text-ink" aria-label="Previous"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                    <button type="button" id="calNextBtn" class="px-2 h-full text-slate-500 hover:text-ink border-l border-slate-100" aria-label="Next"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                </div>
+                <span id="calRangeTitle" class="text-sm font-semibold text-ink px-1.5">Loading…</span>
+
+                <div class="flex-1 min-w-[8px]"></div>
+
+                <!-- Compact Search (proper left padding so icon never overlaps) -->
+                <div class="relative w-44 sm:w-56">
+                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                    <input id="calSearchInput" type="text" placeholder="Search events…" aria-label="Search events" class="nx-cal-ctrl w-full border border-slate-200 bg-white pl-8 pr-2.5 text-xs text-ink outline-none focus:border-primary">
+                </div>
+
+                <!-- Filter Popover Trigger -->
+                <div class="relative" id="calFilterPopoverWrap">
+                    <button type="button" id="toggleCalFilterPopoverBtn" aria-expanded="false" class="nx-cal-ctrl border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:border-slate-300 inline-flex items-center gap-1.5 transition">
+                        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-slate-500"></i>
+                        <span>Filter</span>
+                        <span id="calFilterCount" class="hidden rounded-full bg-indigo-50 px-1.5 text-[10px] font-semibold text-primary">0</span>
+                    </button>
+
+                    <div id="calFilterPopover" class="nx-cal-popover hidden space-y-2.5 text-xs">
+                        <div>
+                            <label for="filterCategory" class="block text-[11px] font-medium text-slate-500 mb-1">Event category</label>
+                            <select id="filterCategory" class="form-select text-xs w-full">
+                                <option value="ALL">All Categories</option>
+                                <option value="Meeting">Meeting</option>
+                                <option value="Task Deadline">Task Deadline</option>
+                                <option value="Milestone">Milestone</option>
+                                <option value="Sprint">Sprint</option>
+                                <option value="Review">Review</option>
+                                <option value="Personal Event">Personal Event</option>
+                                <option value="Organization Event">Organization Event</option>
+                                <option value="Workspace Event">Workspace Event</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="filterWorkspace" class="block text-[11px] font-medium text-slate-500 mb-1">Workspace</label>
+                            <select id="filterWorkspace" class="form-select text-xs w-full"></select>
+                        </div>
+                        <div>
+                            <label for="filterDepartment" class="block text-[11px] font-medium text-slate-500 mb-1">Department</label>
+                            <select id="filterDepartment" class="form-select text-xs w-full"></select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="filterOwnership" class="block text-[11px] font-medium text-slate-500 mb-1">Ownership</label>
+                                <select id="filterOwnership" class="form-select text-xs w-full">
+                                    <option value="all">All</option>
+                                    <option value="mine">Created by me</option>
+                                    <option value="invited">Invited</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="filterRsvp" class="block text-[11px] font-medium text-slate-500 mb-1">RSVP</label>
+                                <select id="filterRsvp" class="form-select text-xs w-full">
+                                    <option value="all">All</option>
+                                    <option value="Accepted">Accepted</option>
+                                    <option value="Pending">Pending</option>
+                                    <option value="Tentative">Tentative</option>
+                                    <option value="Declined">Declined</option>
+                                </select>
+                            </div>
+                        </div>
+                        <label class="flex items-center gap-2 pt-1 text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="filterIncludeTasks" checked class="rounded border-slate-300 text-primary">
+                            <span>Show task deadlines</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Segmented View Control (desktop) -->
+                <div id="calViewSegmented" class="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 h-[34px] text-xs font-medium" role="group" aria-label="Calendar view">
+                    <button type="button" data-cal-view="dayGridMonth" class="px-2.5 h-full rounded-md bg-indigo-50 text-primary font-semibold">Month</button>
+                    <button type="button" data-cal-view="timeGridWeek" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink">Week</button>
+                    <button type="button" data-cal-view="timeGridDay" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink">Day</button>
+                    <button type="button" data-cal-view="listWeek" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink">Agenda</button>
+                </div>
+                <!-- Mobile View Select -->
+                <select id="calViewSelect" aria-label="Calendar view" class="sm:hidden nx-cal-ctrl border border-slate-200 bg-white px-2 text-xs">
+                    <option value="listWeek">Agenda</option>
+                    <option value="dayGridMonth">Month</option>
+                    <option value="timeGridWeek">Week</option>
+                    <option value="timeGridDay">Day</option>
+                </select>
+            </div>
+
+            <!-- Active Filter Chips Bar (hidden when no filters active) -->
+            <div id="calActiveFilterBar" class="hidden flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div id="calActiveFilterChips" class="flex flex-wrap items-center gap-1.5"></div>
+                <button type="button" id="calClearFiltersBtn" class="text-xs font-medium text-primary hover:underline">Clear filters</button>
+            </div>
+        </header>
+
+        <!-- Full-Height Calendar Workspace -->
+        <div id="calendarShell" class="nx-calendar-shell">
+            <!-- Compact Collapsible Secondary Sidebar (232px) -->
+            <aside class="nx-cal-aside">
+                <!-- Mini Calendar -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span id="miniMonthLabel" class="text-xs font-semibold text-ink"></span>
+                        <div class="flex gap-0.5">
+                            <button type="button" id="miniPrevBtn" class="p-1 text-slate-400 hover:text-ink" aria-label="Previous month"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>
+                            <button type="button" id="miniNextBtn" class="p-1 text-slate-400 hover:text-ink" aria-label="Next month"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 text-center text-[10px] font-medium text-slate-400 mb-0.5">
+                        <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+                    </div>
+                    <div id="miniCalGrid" class="nx-mini-cal-grid"></div>
+                </div>
+
+                <!-- My Calendars -->
+                <div class="pt-2.5 border-t border-slate-100 space-y-0.5">
+                    <p class="text-[11px] font-medium text-slate-400 px-1.5 mb-1">My calendars</p>
+                    <button type="button" data-scope="all" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs font-medium bg-indigo-50 text-primary">
+                        <i data-lucide="layers" class="w-3.5 h-3.5 shrink-0"></i><span>All Calendars</span>
+                    </button>
+                    <button type="button" data-scope="personal" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
+                        <i data-lucide="user" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i><span>My Calendar</span>
+                    </button>
+                    <button type="button" data-scope="workspace" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
+                        <i data-lucide="folder" class="w-3.5 h-3.5 text-indigo-500 shrink-0"></i><span>Workspace Calendar</span>
+                    </button>
+                    <button type="button" data-scope="department" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
+                        <i data-lucide="users" class="w-3.5 h-3.5 text-purple-500 shrink-0"></i><span>Department Calendar</span>
+                    </button>
+                    <button type="button" data-scope="organization" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
+                        <i data-lucide="building-2" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i><span>Organization Calendar</span>
+                    </button>
+                </div>
+
+                <!-- Upcoming Events -->
+                <div class="pt-2.5 border-t border-slate-100 space-y-1.5">
+                    <div class="flex items-center justify-between px-1">
+                        <p class="text-[11px] font-medium text-slate-400">Upcoming</p>
+                        <button type="button" id="viewAllUpcomingBtn" class="text-[11px] font-medium text-primary hover:underline">View all</button>
+                    </div>
+                    <div id="upcomingEventsList" class="space-y-1"></div>
+                </div>
+            </aside>
+
+            <!-- Primary Full-Height FullCalendar Area -->
+            <section class="nx-cal-main">
+                <div id="nexusFullCalendar"></div>
+            </section>
+        </div>
+    </main>
+
+    <!-- ==================== RIGHT-SIDE EVENT DRAWER ==================== -->
+    <div id="eventDrawerBackdrop" class="nx-drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="eventDrawerTitle">
+        <aside class="nx-drawer flex flex-col">
+            <div class="nx-drawer-header px-6 py-4 flex items-center justify-between gap-3">
+                <h2 id="eventDrawerTitle" class="font-display text-lg font-semibold text-ink truncate">New Event</h2>
+                <button type="button" id="closeEventDrawerBtn" class="btn-close" aria-label="Close drawer"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <div class="px-6 py-5 flex-1 text-xs space-y-4">
+                <!-- VIEW MODE -->
+                <div id="eventViewMode" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="evViewCategory" class="rounded-md border px-2 py-0.5 text-[11px] font-semibold"></span>
+                    </div>
+                    <div class="space-y-2 text-[13px]">
+                        <div class="flex items-start gap-2 text-slate-700"><i data-lucide="clock" class="w-4 h-4 text-slate-400 mt-0.5 shrink-0"></i><span id="evViewTime"></span></div>
+                        <div class="flex items-start gap-2 text-slate-700"><i data-lucide="user" class="w-4 h-4 text-slate-400 mt-0.5 shrink-0"></i><span>Organizer: <strong id="evViewOrganizer"></strong></span></div>
+                        <div class="flex items-start gap-2 text-slate-700"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400 mt-0.5 shrink-0"></i><span id="evViewLocation"></span></div>
+                        <div><a id="evViewLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden inline-flex items-center gap-1.5 text-primary font-medium hover:underline"></a></div>
+                    </div>
+                    <p id="evViewDesc" class="text-[13px] text-slate-600 leading-relaxed pt-3 border-t border-slate-100 whitespace-pre-line"></p>
+
+                    <div id="evRsvpBar" class="hidden pt-3 border-t border-slate-100 space-y-2">
+                        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your RSVP</p>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" data-rsvp="Accepted">Accept</button>
+                            <button type="button" data-rsvp="Tentative">Tentative</button>
+                            <button type="button" data-rsvp="Declined">Decline</button>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 space-y-1.5">
+                        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Attendees</p>
+                        <div id="evViewAttendees" class="divide-y divide-slate-100"></div>
+                    </div>
+
+                    <div id="evOrganizerActions" class="hidden pt-4 border-t border-slate-100 flex flex-wrap gap-2">
+                        <button type="button" id="evSwitchToEditBtn" class="btn btn-secondary text-xs px-3 py-1.5">Edit</button>
+                        <button type="button" id="evDuplicateBtn" class="btn btn-secondary text-xs px-3 py-1.5">Duplicate</button>
+                        <button type="button" id="evCancelSingleBtn" class="hidden btn btn-secondary text-xs px-3 py-1.5 text-rose-600">Cancel occurrence</button>
+                        <button type="button" id="evCancelSeriesBtn" class="btn btn-secondary text-xs px-3 py-1.5 text-rose-600">Cancel event</button>
+                    </div>
+                </div>
+
+                <!-- CREATE / EDIT FORM -->
+                <form id="eventForm" class="space-y-3.5">
+                    <input type="hidden" id="evEditId">
+                    <input type="hidden" id="evOccurrenceDate">
+
+                    <div id="evErrorBox" class="hidden rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700"></div>
+
+                    <div id="evConflictBox" class="hidden rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-1.5">
+                        <p class="font-semibold">Scheduling conflict detected:</p>
+                        <ul id="evConflictList" class="list-disc pl-4 space-y-0.5"></ul>
+                        <p class="text-[11px] text-amber-800">Click Save Event again to confirm anyway, or adjust the time.</p>
+                    </div>
+
+                    <div id="evEditModeWrap" class="hidden">
+                        <label class="form-label-regular">Recurring Edit Scope</label>
+                        <select id="evEditMode" class="form-select w-full">
+                            <option value="series">Edit entire series</option>
+                            <option value="single">Edit only this occurrence</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="form-label-regular">Title</label>
+                        <input id="evTitle" type="text" required class="form-input w-full" placeholder="e.g. Sprint Planning">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="form-label-regular">Category</label>
+                            <select id="evCategory" class="form-select w-full">
+                                <option value="Meeting">Meeting</option>
+                                <option value="Milestone">Milestone</option>
+                                <option value="Sprint">Sprint</option>
+                                <option value="Review">Review</option>
+                                <option value="Personal Event">Personal Event</option>
+                                <option value="Workspace Event">Workspace Event</option>
+                                <option value="Organization Event">Organization Event</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label-regular">Scope</label>
+                            <select id="evScope" class="form-select w-full">
+                                <option value="personal">Personal</option>
+                                <option value="workspace">Workspace</option>
+                                <option value="department">Department</option>
+                                <option value="organization">Organization</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="evWorkspaceWrap" class="hidden">
+                        <label class="form-label-regular">Workspace</label>
+                        <select id="evWorkspace" class="form-select w-full"></select>
+                    </div>
+                    <div id="evDeptWrap" class="hidden">
+                        <label class="form-label-regular">Department</label>
+                        <select id="evDepartment" class="form-select w-full"></select>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="form-label-regular">Start</label>
+                            <input id="evStart" type="datetime-local" required class="form-input w-full">
+                        </div>
+                        <div>
+                            <label class="form-label-regular">End</label>
+                            <input id="evEnd" type="datetime-local" required class="form-input w-full">
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input id="evAllDay" type="checkbox" class="rounded border-slate-300 text-primary"> All day
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <select id="evDurationSelect" class="form-select text-xs py-1" aria-label="Meeting duration">
+                                <option value="15">15 min</option>
+                                <option value="30" selected>30 min</option>
+                                <option value="45">45 min</option>
+                                <option value="60">1 hour</option>
+                                <option value="90">1.5 hours</option>
+                            </select>
+                            <button type="button" id="findTimeBtn" class="btn btn-secondary text-xs px-2.5 py-1 inline-flex items-center gap-1 text-primary">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Find a time
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Smart Scheduling Panel -->
+                    <div id="smartSchedulePanel" class="hidden rounded-lg border border-indigo-100 bg-slate-50/70 p-3 space-y-3">
+                        <div id="smartTimelineList"></div>
+                        <div id="smartSlotsList"></div>
+                    </div>
+
+                    <!-- Attendees Picker -->
+                    <div class="space-y-1.5">
+                        <label class="form-label-regular">Attendees</label>
+                        <div id="evSelectedAttendeesChips" class="flex flex-wrap gap-1"></div>
+                        <input id="evAttendeeSearch" type="text" placeholder="Search teammates by name or email…" class="form-input w-full text-xs">
+                        <div id="evAttendeeList" class="max-h-28 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 space-y-0.5"></div>
+                    </div>
+
+                    <!-- Progressive Disclosure for Optional Fields -->
+                    <button type="button" id="toggleMoreEventOpts" class="text-xs font-medium text-primary hover:underline">
+                        More options (location, recurrence, reminders)
+                    </button>
+
+                    <div id="eventMoreOptions" class="hidden space-y-3 pt-2 border-t border-slate-100">
+                        <div>
+                            <label class="form-label-regular">Description / Agenda</label>
+                            <textarea id="evDesc" rows="2" class="form-textarea w-full" placeholder="Agenda or meeting notes…"></textarea>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="form-label-regular">Location</label>
+                                <input id="evLocation" type="text" class="form-input w-full" placeholder="Room B or Remote">
+                            </div>
+                            <div>
+                                <label class="form-label-regular">Timezone</label>
+                                <input id="evTimezone" type="text" class="form-input w-full" placeholder="Asia/Kolkata">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label-regular">External Meeting Link</label>
+                            <input id="evMeetingLink" type="url" class="form-input w-full" placeholder="https://...">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="form-label-regular">Recurrence</label>
+                                <select id="evRecurrenceFreq" class="form-select w-full">
+                                    <option value="">Does not repeat</option>
+                                    <option value="DAILY">Daily</option>
+                                    <option value="WEEKLY">Weekly</option>
+                                    <option value="MONTHLY">Monthly</option>
+                                    <option value="YEARLY">Yearly</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label-regular">Reminder</label>
+                                <select id="evReminderSelect" class="form-select w-full">
+                                    <option value="">None</option>
+                                    <option value="0">At event start</option>
+                                    <option value="5">5 minutes before</option>
+                                    <option value="15" selected>15 minutes before</option>
+                                    <option value="30">30 minutes before</option>
+                                    <option value="60">1 hour before</option>
+                                    <option value="1440">1 day before</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="evRecurrenceEndWrap" class="hidden grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="form-label-regular">Repeat Until</label>
+                                <input id="evRecurrenceUntil" type="date" class="form-input w-full">
+                            </div>
+                            <div>
+                                <label class="form-label-regular">Or Occurrences</label>
+                                <input id="evRecurrenceCount" type="number" min="1" max="100" class="form-input w-full" placeholder="e.g. 10">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label-regular">Visibility</label>
+                            <select id="evVisibility" class="form-select w-full">
+                                <option value="workspace">Workspace / Team</option>
+                                <option value="private">Private (busy only to others)</option>
+                                <option value="organization">Organization</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-full py-2.5">Save Event</button>
+                </form>
+            </div>
+        </aside>
+    </div>
+
+    <!-- ==================== WORKING HOURS MODAL ==================== -->
+    <div id="workingHoursModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whModalTitle">
+        <div class="modal-box max-w-md w-full space-y-4">
+            <div class="modal-header">
+                <h3 id="whModalTitle" class="modal-title">My Working Hours</h3>
+                <button type="button" id="closeWorkingHoursBtn" class="btn-close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="workingHoursForm" class="space-y-3">
+                <div>
+                    <label class="form-label-regular">Timezone (IANA)</label>
+                    <input id="whTimezone" type="text" required class="form-input w-full text-xs" placeholder="e.g. Asia/Kolkata">
+                </div>
+                <div id="workingHoursRows" class="divide-y divide-slate-100"></div>
+                <button type="submit" class="btn btn-primary w-full py-2">Save Working Hours</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== TASK DEADLINE DETAIL MODAL ==================== -->
+    <div id="taskDeadlineModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tdTitle">
+        <div class="modal-box max-w-md w-full space-y-3 text-xs">
+            <div class="modal-header">
+                <h3 id="tdTitle" class="modal-title">Task Deadline</h3>
+                <button type="button" id="closeTaskDeadlineBtn" class="btn-close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 bg-slate-50 rounded-lg p-3">
+                <div><span class="text-slate-400 block">Workspace</span><strong id="tdWorkspace"></strong></div>
+                <div><span class="text-slate-400 block">Status</span><strong id="tdStatus"></strong></div>
+                <div><span class="text-slate-400 block">Priority</span><strong id="tdPriority"></strong></div>
+                <div><span class="text-slate-400 block">Assignee</span><strong id="tdAssignee"></strong></div>
+            </div>
+            <div><span class="text-slate-400 block">Due</span><strong id="tdDue"></strong></div>
+            <p id="tdDesc" class="text-slate-600 leading-relaxed"></p>
+            <a href="/dashboard.html#workspace" class="btn btn-secondary w-full py-2 text-center block">Open in Workspace Board</a>
+        </div>
+    </div>
+
+    <!-- Libraries: FullCalendar (Standard Free), Luxon, RRule, Lucide -->
+    <script src="https://cdn.jsdelivr.net/npm/luxon@3.5.0/build/global/luxon.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/rrule@2.8.1/dist/es5/rrule.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+    <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+    <script src="/js/form-errors.js"></script>
+    <script src="/js/navbar.js"></script>
+    <script type="module" src="/js/calendar/main.js"></script>
+</body>
+
+</html>
