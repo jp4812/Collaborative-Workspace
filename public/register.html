@@ -47,7 +47,50 @@
         .nx-step { display: none; }
         .nx-step.active { display: block; animation: nx-in .45s cubic-bezier(.2, .7, .2, 1) both; }
         @keyframes nx-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-        
+
+        /* Left panel dynamic copy & illustration crossfade (scoped to register) */
+        .nx-reg-stage {
+            position: relative;
+            height: clamp(160px, 22vh, 210px);
+            background: radial-gradient(ellipse at 50% 54%, rgb(202 198 251 / .16), transparent 72%);
+        }
+        .nx-reg-scene {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 250ms ease;
+        }
+        .nx-reg-scene.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .nx-reg-copy {
+            transition: opacity 220ms ease;
+        }
+        .nx-reg-copy.fading {
+            opacity: 0;
+        }
+
+        /* Compact vertical stepper connectors */
+        .nx-stepper-item {
+            position: relative;
+        }
+        .nx-stepper-item:not(:last-child)::after {
+            content: "";
+            position: absolute;
+            left: 15px;
+            top: 34px;
+            bottom: -14px;
+            width: 1.5px;
+            background: rgba(255, 255, 255, 0.22);
+        }
+        .nx-stepper-item.is-done:not(:last-child)::after {
+            background: rgba(45, 224, 196, 0.65);
+        }
+
         .nx-error { margin-top:.375rem; font-size:.75rem; font-weight:500; color:#dc2626; display:flex; gap:.35rem; align-items:center; }
         .nx-error.hidden, .nx-error:empty { display:none !important; }
         .nx-error:not(:empty)::before { content:"\f33a"; font-family:"bootstrap-icons"; }
@@ -56,58 +99,70 @@
         .nx-input.is-invalid:focus { border-color:#ef4444 !important; box-shadow:0 0 0 4px rgba(239,68,68,.15) !important; }
         @media (prefers-reduced-motion:no-preference) { .nx-input.is-invalid { animation:nx-shake .3s; } }
         @keyframes nx-shake { 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
-        @media (prefers-reduced-motion: reduce) { .nx-step.active { animation: none; } }
+        @media (prefers-reduced-motion: reduce) {
+            .nx-step.active { animation: none; }
+            .nx-reg-scene, .nx-reg-copy { transition: none; }
+        }
     </style>
 </head>
 
 <body class="bg-ground font-sans text-ink antialiased">
     <div class="flex min-h-screen">
 
-        <!-- ============ LEFT: BRAND + PROGRESS (desktop) ============ -->
-        <aside class="sticky top-0 hidden h-screen w-[40%] max-w-[560px] shrink-0 flex-col justify-between overflow-hidden bg-brand p-12 text-white lg:flex">
-            <svg class="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 500 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <g stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" fill="none">
-                    <path d="M60 520 L180 440 L300 500 L420 400 L440 560 L300 500" />
-                    <path d="M180 440 L160 620 L300 700 L440 560" />
-                    <path d="M160 620 L60 520" />
-                    <path d="M300 500 L300 700" />
-                    <path d="M420 400 L360 300 L220 330 L180 440" />
-                </g>
-                <g fill="#ffffff" fill-opacity="0.2">
-                    <circle cx="60" cy="520" r="7" /><circle cx="180" cy="440" r="9" /><circle cx="420" cy="400" r="7" />
-                    <circle cx="440" cy="560" r="9" /><circle cx="160" cy="620" r="7" /><circle cx="300" cy="700" r="9" />
-                    <circle cx="360" cy="300" r="7" /><circle cx="220" cy="330" r="7" />
-                </g>
-                <circle cx="300" cy="500" r="11" fill="#2de0c4" />
-            </svg>
-
-            <a href="/index.html" class="relative flex w-fit items-center gap-3 rounded-xl outline-none focus-visible:ring-4 focus-visible:ring-white/40">
-                <img src="/images/nexus-logo.png" alt="Nexus" class="h-11 w-11">
-                <span class="font-display text-3xl font-semibold tracking-tight">Nexus</span>
+        <!-- ============ LEFT: BRAND + DYNAMIC ILLUSTRATION + PROGRESS (desktop) ============ -->
+        <aside class="sticky top-0 hidden h-screen w-[42%] max-w-[580px] shrink-0 flex-col justify-between overflow-hidden bg-brand px-10 py-9 text-white lg:flex">
+            <a href="/index.html" class="flex w-fit items-center gap-3 rounded-xl outline-none focus-visible:ring-4 focus-visible:ring-white/40">
+                <img src="/images/nexus-logo.png" alt="Nexus" class="h-10 w-10 rounded-lg">
+                <span class="font-display text-2xl font-semibold tracking-tight">Nexus</span>
             </a>
 
-            <div class="relative">
-                <h2 class="font-display text-4xl font-semibold leading-tight tracking-tight">Set up your organization’s workspace.</h2>
-                <p class="mt-4 max-w-sm text-base leading-relaxed text-white/80">Three quick steps. Your team signs in with their company email.</p>
+            <div class="my-auto space-y-5 py-4">
+                <!-- Dynamic step headline & supporting text -->
+                <div id="sideCopy" class="nx-reg-copy min-h-[96px]">
+                    <h2 id="sideHeadline" class="font-display text-3xl xl:text-[2.15rem] font-bold leading-tight tracking-tight text-white">Great teams start here.</h2>
+                    <p id="sideSubtitle" class="mt-2.5 max-w-sm text-sm xl:text-[15px] leading-relaxed text-[#e4e2fd]">Create a dedicated space for your people, projects, and ideas.</p>
+                </div>
 
-                <!-- Vertical stepper -->
-                <ol id="sideSteps" class="mt-10 space-y-6">
-                    <li data-side="1" class="flex items-start gap-4">
-                        <span class="side-dot mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"></span>
-                        <div><p class="side-title font-display text-lg font-semibold">Organization</p><p class="text-sm text-white/65">Name, code and company domain</p></div>
+                <!-- Dynamic Step-Based Illustration Stage (fixed height prevents layout shift) -->
+                <div class="nx-reg-stage" aria-hidden="true">
+                    <svg class="nx-reg-scene active" data-scene="1" viewBox="0 0 420 210">
+                        <use href="/images/register-characters.svg#scene-org" width="420" height="210"/>
+                    </svg>
+                    <svg class="nx-reg-scene" data-scene="2" viewBox="0 0 420 210">
+                        <use href="/images/register-characters.svg#scene-admin" width="420" height="210"/>
+                    </svg>
+                    <svg class="nx-reg-scene" data-scene="3" viewBox="0 0 420 210">
+                        <use href="/images/register-characters.svg#scene-review" width="420" height="210"/>
+                    </svg>
+                </div>
+
+                <!-- Compact Vertical Stepper (separate from illustration) -->
+                <ol id="sideSteps" class="space-y-4 pt-1">
+                    <li data-side="1" class="nx-stepper-item flex items-start gap-3.5">
+                        <span class="side-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"></span>
+                        <div class="pt-0.5">
+                            <p class="side-title font-display text-sm font-semibold leading-tight">Organization</p>
+                            <p class="text-xs text-white/70 mt-0.5">Name, code and company domain</p>
+                        </div>
                     </li>
-                    <li data-side="2" class="flex items-start gap-4">
-                        <span class="side-dot mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"></span>
-                        <div><p class="side-title font-display text-lg font-semibold">Administrator</p><p class="text-sm text-white/65">The root admin account</p></div>
+                    <li data-side="2" class="nx-stepper-item flex items-start gap-3.5">
+                        <span class="side-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"></span>
+                        <div class="pt-0.5">
+                            <p class="side-title font-display text-sm font-semibold leading-tight">Administrator</p>
+                            <p class="text-xs text-white/70 mt-0.5">The root admin account</p>
+                        </div>
                     </li>
-                    <li data-side="3" class="flex items-start gap-4">
-                        <span class="side-dot mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"></span>
-                        <div><p class="side-title font-display text-lg font-semibold">Review</p><p class="text-sm text-white/65">Check details and create</p></div>
+                    <li data-side="3" class="nx-stepper-item flex items-start gap-3.5">
+                        <span class="side-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"></span>
+                        <div class="pt-0.5">
+                            <p class="side-title font-display text-sm font-semibold leading-tight">Review</p>
+                            <p class="text-xs text-white/70 mt-0.5">Check details and create</p>
+                        </div>
                     </li>
                 </ol>
             </div>
 
-            <p class="relative text-xs text-white/60">© 2026 Nexus. Authorized corporate workspace.</p>
+            <p class="border-t border-white/20 pt-4 text-xs text-[#e4e2fd]/80">© 2026 Nexus. Authorized corporate workspace.</p>
         </aside>
 
         <!-- ============ RIGHT: FORM ============ -->
@@ -292,9 +347,24 @@
             const confirmInput = $('admin_confirm_password');
 
             const META = {
-                1: { title: 'Organization details', sub: 'Tell us about your company.' },
-                2: { title: 'Administrator account', sub: 'This person will manage the workspace.' },
-                3: { title: 'Review and create', sub: 'Check everything before you register.' }
+                1: {
+                    title: 'Organization details',
+                    sub: 'Tell us about your company.',
+                    sideTitle: 'Great teams start here.',
+                    sideSub: 'Create a dedicated space for your people, projects, and ideas.'
+                },
+                2: {
+                    title: 'Administrator account',
+                    sub: 'This person will manage the workspace.',
+                    sideTitle: 'Bring your team together.',
+                    sideSub: 'Set up your administrator account and take the lead.'
+                },
+                3: {
+                    title: 'Review and create',
+                    sub: 'Check everything before you register.',
+                    sideTitle: 'Ready to do great work?',
+                    sideSub: 'Your organization is one step away from working better together.'
+                }
             };
 
             /* ---------- step UI ---------- */
@@ -305,6 +375,20 @@
                 $('stepTitle').textContent = META[n].title;
                 $('stepSub').textContent = META[n].sub;
 
+                // Crossfade left-panel illustration & copy
+                document.querySelectorAll('.nx-reg-scene').forEach((sc) => {
+                    sc.classList.toggle('active', Number(sc.dataset.scene) === n);
+                });
+                const sideCopy = $('sideCopy');
+                if (sideCopy && $('sideHeadline').textContent !== META[n].sideTitle) {
+                    sideCopy.classList.add('fading');
+                    setTimeout(() => {
+                        $('sideHeadline').textContent = META[n].sideTitle;
+                        $('sideSubtitle').textContent = META[n].sideSub;
+                        sideCopy.classList.remove('fading');
+                    }, 120);
+                }
+
                 backBtn.classList.toggle('invisible', n === 1);
                 nextBtn.classList.toggle('hidden', n === TOTAL);
                 submitBtn.classList.toggle('hidden', n !== TOTAL);
@@ -314,18 +398,19 @@
                     const i = Number(li.dataset.side);
                     const dot = li.querySelector('.side-dot');
                     const title = li.querySelector('.side-title');
+                    li.classList.toggle('is-done', i < n);
                     if (i < n) {
-                        dot.className = 'side-dot mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mint text-ink text-sm font-bold';
+                        dot.className = 'side-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint text-ink text-xs font-bold';
                         dot.innerHTML = '<i class="bi bi-check-lg"></i>';
-                        title.className = 'side-title font-display text-lg font-semibold text-white';
+                        title.className = 'side-title font-display text-sm font-semibold leading-tight text-white';
                     } else if (i === n) {
-                        dot.className = 'side-dot mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-brand text-sm font-bold shadow-lg';
+                        dot.className = 'side-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-brand text-xs font-bold shadow-md';
                         dot.textContent = i;
-                        title.className = 'side-title font-display text-lg font-semibold text-white';
+                        title.className = 'side-title font-display text-sm font-semibold leading-tight text-white';
                     } else {
-                        dot.className = 'side-dot mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white/70 text-sm font-bold';
+                        dot.className = 'side-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-white/70 text-xs font-bold';
                         dot.textContent = i;
-                        title.className = 'side-title font-display text-lg font-semibold text-white/60';
+                        title.className = 'side-title font-display text-sm font-semibold leading-tight text-white/60';
                     }
                     li.setAttribute('aria-current', i === n ? 'step' : 'false');
                 });

@@ -1,0 +1,230 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .nx-reg-blink { transform-box: fill-box; transform-origin: center; animation: nx-blink 4.6s ease-in-out infinite; }
+    .nx-reg-folder { animation: nx-folder-move 3.4s ease-in-out infinite; }
+    .nx-reg-card { animation: nx-card-shift 3.8s ease-in-out infinite; }
+    .nx-reg-hand { transform-origin: 182px 128px; animation: nx-hand-wave 3.2s ease-in-out infinite; }
+    .nx-reg-check { stroke-dasharray: 24; stroke-dashoffset: 0; animation: nx-check-draw 3.5s ease-in-out infinite; }
+    .nx-reg-flag { transform-origin: 214px 48px; animation: nx-flag-wave 2.8s ease-in-out infinite; }
+    .nx-reg-highfive { transform-origin: 210px 104px; animation: nx-highfive 2.6s ease-in-out infinite; }
+
+    @keyframes nx-blink {
+      0%, 92%, 100% { transform: scaleY(1); }
+      96% { transform: scaleY(0.12); }
+    }
+    @keyframes nx-folder-move {
+      0%, 100% { transform: translate(0, 0); }
+      50% { transform: translate(5px, -4px); }
+    }
+    @keyframes nx-card-shift {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+    @keyframes nx-hand-wave {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-6deg); }
+    }
+    @keyframes nx-check-draw {
+      0%, 15% { stroke-dashoffset: 24; }
+      45%, 100% { stroke-dashoffset: 0; }
+    }
+    @keyframes nx-flag-wave {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(5deg); }
+    }
+    @keyframes nx-highfive {
+      0%, 100% { transform: rotate(0deg); }
+      40%, 60% { transform: rotate(-5deg) translateY(-2px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .nx-reg-blink, .nx-reg-folder, .nx-reg-card, .nx-reg-hand,
+      .nx-reg-check, .nx-reg-flag, .nx-reg-highfive {
+        animation: none !important;
+      }
+    }
+  </style>
+
+  <!-- STEP 1: Two teammates building a workspace with folders & project cards -->
+  <symbol id="scene-org" viewBox="0 0 420 210">
+    <!-- Ground line -->
+    <path d="M24 192 Q210 187 396 192" fill="none" stroke="#a69ff7" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Workspace Board Frame -->
+    <g stroke="#a69ff7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="116" y="24" width="188" height="122" rx="12" fill="#261f94"/>
+      <line x1="116" y1="44" x2="304" y2="44" stroke-opacity="0.55"/>
+      <circle cx="130" cy="34" r="2.2" fill="#cac6fb" stroke="none"/>
+      <circle cx="139" cy="34" r="2.2" fill="#cac6fb" stroke="none"/>
+      <circle cx="148" cy="34" r="2.2" fill="#2de0c4" stroke="none"/>
+    </g>
+
+    <!-- Workspace columns & moving folder -->
+    <g stroke="#a69ff7" stroke-opacity="0.45" stroke-width="1.4" fill="#a69ff7" fill-opacity="0.12">
+      <rect x="128" y="54" width="76" height="78" rx="7"/>
+      <rect x="216" y="54" width="76" height="78" rx="7"/>
+    </g>
+    <g class="nx-reg-folder" stroke="#14123d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M136 68 h20 l5 6 h31 v26 h-56 z" fill="#2de0c4"/>
+      <path d="M144 82 h26" fill="none" stroke="#14123d" stroke-width="1.8"/>
+    </g>
+    <g class="nx-reg-card" stroke="#14123d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="224" y="64" width="60" height="26" rx="5" fill="#f1f0fe"/>
+      <path d="M233 74 h28 M233 81 h18" fill="none" stroke="#3b2fd9" stroke-width="2"/>
+    </g>
+    <rect x="224" y="98" width="60" height="22" rx="5" fill="#cac6fb" fill-opacity="0.45" stroke="#a69ff7" stroke-width="1.4"/>
+
+    <!-- Left Character (placing folder) -->
+    <g stroke="#14123d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Legs -->
+      <path d="M62 190 l6-44 h26 l10 44z" fill="#261f94"/>
+      <path d="M78 190 l2-22 M90 190 l-4-20" fill="none"/>
+      <!-- Torso -->
+      <path d="M56 102 q18-10 38-2 10 16 6 48 -24 7-48-2 -4-26 4-44z" fill="#cac6fb"/>
+      <!-- Arm reaching to board -->
+      <path d="M90 108 l38-16 6 10 -34 22z" fill="#cac6fb"/>
+      <circle cx="134" cy="95" r="5" fill="#ffffff"/>
+      <!-- Neck & Head -->
+      <path d="M71 88 v12 q7 6 14 0 v-12" fill="#ffffff"/>
+      <path d="M61 70 q-2-22 18-24 20-2 22 18 1 18-17 20 -18 1-23-14z" fill="#ffffff"/>
+      <!-- Hair (bob) -->
+      <path d="M59 73 q-5-18 10-27 17-9 30 3 6 8 2 18 -10-8-22-4 -10 4-13 15z" fill="#14123d"/>
+      <!-- Face -->
+      <circle class="nx-reg-blink" cx="84" cy="67" r="1.8" fill="#14123d" stroke="none"/>
+      <circle class="nx-reg-blink" cx="94" cy="67" r="1.8" fill="#14123d" stroke="none"/>
+      <path d="M86 76 q4 3 8 0" fill="none" stroke-width="1.8"/>
+    </g>
+
+    <!-- Right Character (arranging card) -->
+    <g stroke="#14123d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Legs -->
+      <path d="M322 190 l6-44 h26 l6 44z" fill="#261f94"/>
+      <path d="M336 190 l1-20 M348 190 l-2-20" fill="none"/>
+      <!-- Torso -->
+      <path d="M318 102 q20-9 40 0 8 18 4 46 -26 6-48-1 -3-25 4-45z" fill="#f1f0fe"/>
+      <!-- Arm reaching to card -->
+      <path d="M322 110 l-36-18 -5 10 32 22z" fill="#f1f0fe"/>
+      <circle cx="282" cy="96" r="5" fill="#ffffff"/>
+      <!-- Neck & Head -->
+      <path d="M332 88 v12 q7 6 14 0 v-12" fill="#ffffff"/>
+      <path d="M320 70 q0-22 20-23 19-1 20 19 0 18-18 19 -17 1-22-15z" fill="#ffffff"/>
+      <!-- Hair (short textured) -->
+      <path d="M320 66 q3-20 22-21 17 0 18 17 -8-7-20-6 -12 1-20 10z" fill="#14123d"/>
+      <!-- Face -->
+      <circle class="nx-reg-blink" cx="331" cy="67" r="1.8" fill="#14123d" stroke="none"/>
+      <circle class="nx-reg-blink" cx="341" cy="67" r="1.8" fill="#14123d" stroke="none"/>
+      <path d="M333 76 q4 3 8 0" fill="none" stroke-width="1.8"/>
+    </g>
+  </symbol>
+
+  <!-- STEP 2: Administrator organizing directory, profile cards & checklist -->
+  <symbol id="scene-admin" viewBox="0 0 420 210">
+    <path d="M24 192 Q210 187 396 192" fill="none" stroke="#a69ff7" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Team Directory Panel -->
+    <g stroke="#a69ff7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="190" y="28" width="176" height="120" rx="12" fill="#261f94"/>
+      <text x="206" y="50" fill="#e4e2fd" stroke="none" font-size="11" font-weight="600" font-family="Inter, sans-serif">Team Directory</text>
+      <line x1="206" y1="58" x2="350" y2="58" stroke-opacity="0.4"/>
+    </g>
+
+    <!-- Employee Profile Card 1 (checked) -->
+    <g stroke="#14123d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="206" y="68" width="144" height="30" rx="6" fill="#f1f0fe"/>
+      <circle cx="222" cy="83" r="7" fill="#cac6fb"/>
+      <path d="M236 80 h44 M236 87 h28" fill="none" stroke="#3b2fd9"/>
+      <path class="nx-reg-check" d="M326 83 l4 4 8-9" fill="none" stroke="#2de0c4" stroke-width="2.6"/>
+    </g>
+
+    <!-- Employee Profile Card 2 (animating gently) -->
+    <g class="nx-reg-card" stroke="#14123d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="206" y="106" width="144" height="30" rx="6" fill="#ffffff"/>
+      <circle cx="222" cy="121" r="7" fill="#2de0c4"/>
+      <path d="M236 118 h52 M236 125 h32" fill="none" stroke="#14123d"/>
+      <circle cx="332" cy="121" r="5" fill="#cac6fb" stroke="none"/>
+    </g>
+
+    <!-- Administrator Character (standing left holding clipboard) -->
+    <g stroke="#14123d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Legs -->
+      <path d="M84 190 l5-46 h28 l8 46z" fill="#261f94"/>
+      <path d="M100 190 l1-22 M112 190 l-3-22" fill="none"/>
+      <!-- Torso (jacket over mint accent top) -->
+      <path d="M76 98 q22-10 44-1 12 18 8 49 -28 8-56-1 -4-28 4-47z" fill="#ffffff"/>
+      <path d="M93 96 h14 l-3 46 h-8z" fill="#2de0c4"/>
+      <!-- Clipboard in left hand -->
+      <rect x="134" y="102" width="38" height="48" rx="5" fill="#cac6fb"/>
+      <rect x="146" y="98" width="14" height="7" rx="2" fill="#2de0c4"/>
+      <path d="M142 116 h22 M142 125 h18 M142 134 h14" fill="none" stroke="#14123d" stroke-width="1.8"/>
+      <!-- Arm & hand -->
+      <g class="nx-reg-hand">
+        <path d="M118 108 l22 14 -6 10 -22-10z" fill="#ffffff"/>
+        <circle cx="139" cy="126" r="5" fill="#ffffff"/>
+      </g>
+      <!-- Neck & Head -->
+      <path d="M92 84 v12 q8 6 16 0 v-12" fill="#ffffff"/>
+      <path d="M81 66 q0-23 20-24 20-1 21 20 0 18-19 19 -17 1-22-15z" fill="#ffffff"/>
+      <!-- Hair (top bun) -->
+      <circle cx="96" cy="36" r="9" fill="#14123d"/>
+      <path d="M80 65 q2-20 21-21 16 0 19 14 -12-6-23-2 -10 3-17 9z" fill="#14123d"/>
+      <!-- Glasses & Face -->
+      <circle cx="101" cy="65" r="4.5" fill="none" stroke-width="1.8"/>
+      <circle cx="114" cy="65" r="4.5" fill="none" stroke-width="1.8"/>
+      <line x1="105.5" y1="65" x2="109.5" y2="65" stroke-width="1.8"/>
+      <circle class="nx-reg-blink" cx="101" cy="65" r="1.4" fill="#14123d" stroke="none"/>
+      <circle class="nx-reg-blink" cx="114" cy="65" r="1.4" fill="#14123d" stroke="none"/>
+      <path d="M104 75 q4 3 8 0" fill="none" stroke-width="1.8"/>
+    </g>
+  </symbol>
+
+  <!-- STEP 3: Two teammates high-fiving beside completed workspace & waving flag -->
+  <symbol id="scene-review" viewBox="0 0 420 210">
+    <path d="M24 192 Q210 187 396 192" fill="none" stroke="#a69ff7" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Completed Badge + Waving Flag -->
+    <g stroke="#14123d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="210" y1="88" x2="210" y2="34" stroke="#e4e2fd" stroke-width="2.4"/>
+      <g class="nx-reg-flag">
+        <path d="M210 36 l36 10 -36 12 z" fill="#2de0c4"/>
+      </g>
+      <circle cx="210" cy="100" r="16" fill="#261f94" stroke="#a69ff7"/>
+      <path class="nx-reg-check" d="M202 100 l5 5 11-11" fill="none" stroke="#2de0c4" stroke-width="3"/>
+    </g>
+
+    <!-- Left Teammate (high-fiving) -->
+    <g stroke="#14123d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M110 190 l6-44 h26 l8 44z" fill="#261f94"/>
+      <path d="M124 190 l2-22 M136 190 l-4-20" fill="none"/>
+      <path d="M104 104 q18-10 38-2 10 16 6 46 -24 7-46-2 -4-24 2-42z" fill="#2de0c4"/>
+      <!-- High-five arm -->
+      <g class="nx-reg-highfive">
+        <path d="M140 108 l38-34 8 8 -34 36z" fill="#2de0c4"/>
+        <circle cx="182" cy="76" r="5.5" fill="#ffffff"/>
+      </g>
+      <path d="M118 90 v12 q7 6 14 0 v-12" fill="#ffffff"/>
+      <path d="M107 72 q0-22 19-23 19-1 20 19 0 18-18 19 -17 1-21-15z" fill="#ffffff"/>
+      <path d="M106 68 q3-19 21-20 17 0 18 16 -9-6-20-5 -11 1-19 9z" fill="#14123d"/>
+      <circle class="nx-reg-blink" cx="127" cy="69" r="1.8" fill="#14123d" stroke="none"/>
+      <circle class="nx-reg-blink" cx="137" cy="69" r="1.8" fill="#14123d" stroke="none"/>
+      <path d="M128 77 q5 4 9 0" fill="none" stroke-width="1.8"/>
+    </g>
+
+    <!-- Right Teammate (high-fiving) -->
+    <g stroke="#14123d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M270 190 l6-44 h26 l6 44z" fill="#261f94"/>
+      <path d="M284 190 l1-22 M296 190 l-2-22" fill="none"/>
+      <path d="M266 104 q20-9 40 0 8 18 4 44 -26 6-46-1 -3-25 2-43z" fill="#cac6fb"/>
+      <!-- High-five arm -->
+      <g class="nx-reg-highfive">
+        <path d="M268 108 l-38-34 -8 8 34 36z" fill="#cac6fb"/>
+        <circle cx="226" cy="76" r="5.5" fill="#ffffff"/>
+      </g>
+      <path d="M280 90 v12 q7 6 14 0 v-12" fill="#ffffff"/>
+      <path d="M268 72 q0-22 20-23 19-1 20 19 0 18-18 19 -17 1-22-15z" fill="#ffffff"/>
+      <path d="M266 75 q-4-21 13-28 17-7 28 6 5 8 1 18 -10-8-22-4 -10 3-14 14z" fill="#14123d"/>
+      <circle class="nx-reg-blink" cx="279" cy="69" r="1.8" fill="#14123d" stroke="none"/>
+      <circle class="nx-reg-blink" cx="289" cy="69" r="1.8" fill="#14123d" stroke="none"/>
+      <path d="M280 77 q5 4 9 0" fill="none" stroke-width="1.8"/>
+    </g>
+  </symbol>
+</svg>
