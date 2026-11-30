@@ -9,7 +9,7 @@ const Task = require('../models/Task');
 const Workspace = require('../models/Workspace');
 const Department = require('../models/Department');
 const User = require('../models/User');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, authorizeRoles } = require('../middleware/auth');
 const { expandEventOccurrences } = require('../services/calendarRecurrence.service');
 const { detectConflicts, findOptimalMeetingSlots } = require('../services/scheduling.service');
 const { syncEventReminders, getDueInAppReminders } = require('../services/reminder.service');
@@ -98,6 +98,18 @@ router.get('/events', authenticate, async (req, res) => {
         const authorizedWsSet = new Set(authorizedWsIds.map((id) => id.toString()));
         const callerDeptId = caller?.department ? caller.department.toString() : null;
 
+        // Enforce workspace/department authorization when explicitly filtered
+        if (workspaceId && workspaceId !== 'ALL') {
+            if (!mongoose.Types.ObjectId.isValid(workspaceId) || !authorizedWsSet.has(workspaceId)) {
+                return res.json({ events: [] });
+            }
+        }
+        if (departmentId && departmentId !== 'ALL') {
+            if (!mongoose.Types.ObjectId.isValid(departmentId) || (!isAdmin && callerDeptId !== departmentId)) {
+                return res.json({ events: [] });
+            }
+        }
+
         // Build MongoDB date-range + authorization filter
         const query = {
             organization: new mongoose.Types.ObjectId(orgId),
@@ -127,6 +139,7 @@ router.get('/events', authenticate, async (req, res) => {
 
         const q = search.trim().toLowerCase();
         const expandedResults = [];
+        const seenOccurrenceIds = new Set();
 
         for (const ev of rawEvents) {
             const orgStr = ev.organizer?._id?.toString() || ev.organizer?.toString();
@@ -147,11 +160,19 @@ router.get('/events', authenticate, async (req, res) => {
                 if (!isAdmin && !isOrganizer && !isAttendee && (!callerDeptId || dId !== callerDeptId)) continue;
             }
 
-            // User-selected filters
-            if (scope === 'personal' && !isOrganizer && !isAttendee) continue;
-            if (scope === 'workspace' && ev.scope !== 'workspace') continue;
-            if (scope === 'department' && ev.scope !== 'department') continue;
-            if (scope === 'organization' && ev.scope !== 'organization') continue;
+            // Scope-specific filtering
+            if (scope === 'personal') {
+                const isApplicableOrg = ev.scope === 'organization' && ev.visibility !== 'private';
+                if (!isOrganizer && !isAttendee && !isApplicableOrg) continue;
+            } else if (scope === 'workspace') {
+                const hasWs = Boolean(ev.workspace?._id || ev.workspace);
+                if (ev.scope !== 'workspace' && !hasWs) continue;
+            } else if (scope === 'department') {
+                const hasDept = Boolean(ev.department?._id || ev.department);
+                if (ev.scope !== 'department' && !hasDept) continue;
+            } else if (scope === 'organization') {
+                if (ev.scope !== 'organization' || ev.visibility === 'private') continue;
+            }
 
             if (ownership === 'mine' && !isOrganizer) continue;
             if (ownership === 'invited' && (isOrganizer || !isAttendee)) continue;
@@ -166,6 +187,8 @@ router.get('/events', authenticate, async (req, res) => {
 
             const occurrences = expandEventOccurrences(ev, rangeStart, rangeEnd);
             for (const occ of occurrences) {
+                if (seenOccurrenceIds.has(occ.occurrenceId)) continue;
+                seenOccurrenceIds.add(occ.occurrenceId);
                 if (q) {
                     const matchTitle = (occ.title || '').toLowerCase().includes(q);
                     const matchDesc = (occ.description || '').toLowerCase().includes(q);
@@ -176,12 +199,41 @@ router.get('/events', authenticate, async (req, res) => {
                     ...occ,
                     sourceType: 'event',
                     myRsvp: myAttendee ? myAttendee.rsvp : (isOrganizer ? 'Accepted' : null),
-                    canEdit: isOrganizer || isAdmin
+                    canEdit: isAdmin
                 });
             }
         }
 
+        // My Calendar: include user's own scheduled leave periods (unavailability)
+        if ((scope === 'all' || scope === 'personal') && (category === '' || category === 'ALL' || category === 'Personal Event')) {
+            const wh = await EmployeeWorkingHours.findOne({ organization: orgId, user: userId }, 'leavePeriods timezone').lean();
+            for (const lp of (wh?.leavePeriods || [])) {
+                const ls = new Date(lp.startDate);
+                const le = new Date(lp.endDate);
+                if (ls < rangeEnd && le > rangeStart) {
+                    const title = lp.reason ? `Leave: ${lp.reason}` : 'Scheduled Leave';
+                    if (q && !title.toLowerCase().includes(q)) continue;
+                    expandedResults.push({
+                        _id: lp._id,
+                        occurrenceId: `leave::${lp._id}`,
+                        sourceType: 'leave',
+                        title,
+                        description: 'Scheduled personal unavailability',
+                        category: 'Personal Event',
+                        scope: 'personal',
+                        startTime: ls,
+                        endTime: le,
+                        allDay: true,
+                        allDayStartDate: ls.toISOString().slice(0, 10),
+                        allDayEndDate: le.toISOString().slice(0, 10),
+                        canEdit: false
+                    });
+                }
+            }
+        }
+
         // Integrate Task Deadlines directly from Task collection (Single Source of Truth)
+        // Organization and Department calendars exclude individual task deadlines.
         const shouldIncludeTasks = includeTasks !== 'false' &&
             (category === '' || category === 'ALL' || category === 'Task Deadline') &&
             (scope === 'all' || scope === 'personal' || scope === 'workspace');
@@ -206,12 +258,15 @@ router.get('/events', authenticate, async (req, res) => {
 
             for (const t of tasks) {
                 if (q && !(t.title || '').toLowerCase().includes(q)) continue;
+                const occId = `task::${t._id}`;
+                if (seenOccurrenceIds.has(occId)) continue;
+                seenOccurrenceIds.add(occId);
                 const due = new Date(t.dueDate);
                 const endDue = new Date(due.getTime() + 60 * 60 * 1000);
                 const isWsOwner = t.workspace?.owner && t.workspace.owner.toString() === userId;
                 expandedResults.push({
                     _id: t._id,
-                    occurrenceId: `task::${t._id}`,
+                    occurrenceId: occId,
                     sourceType: 'task',
                     title: t.title,
                     description: t.description || '',
@@ -242,7 +297,7 @@ router.get('/events', authenticate, async (req, res) => {
 // 2. CREATE EVENT
 // ============================================================================
 
-router.post('/events', authenticate, calendarWriteLimiter, async (req, res) => {
+router.post('/events', authenticate, authorizeRoles('Admin'), calendarWriteLimiter, async (req, res) => {
     try {
         const orgId = getOrgId(req);
         if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
@@ -289,6 +344,12 @@ router.post('/events', authenticate, calendarWriteLimiter, async (req, res) => {
         // Enforce scope RBAC
         if ((scope === 'organization' || scope === 'department') && !isAdmin) {
             return res.status(403).json({ message: 'Only administrators can create organization or department events.' });
+        }
+        if (scope === 'workspace' && !workspaceId) {
+            return res.status(400).json({ message: 'Please select a workspace for workspace-scoped events.' });
+        }
+        if (scope === 'department' && !departmentId) {
+            return res.status(400).json({ message: 'Please select a department for department-scoped events.' });
         }
 
         let validWorkspace = null;
@@ -387,7 +448,7 @@ router.post('/events', authenticate, calendarWriteLimiter, async (req, res) => {
 // 3. UPDATE / RESCHEDULE EVENT (SINGLE OCCURRENCE OR SERIES)
 // ============================================================================
 
-router.patch('/events/:id', authenticate, calendarWriteLimiter, async (req, res) => {
+router.patch('/events/:id', authenticate, authorizeRoles('Admin'), calendarWriteLimiter, async (req, res) => {
     try {
         const orgId = getOrgId(req);
         const userId = getUserId(req);
@@ -513,7 +574,7 @@ router.patch('/events/:id', authenticate, calendarWriteLimiter, async (req, res)
 // 4. CANCEL / DELETE EVENT (SINGLE OCCURRENCE OR SERIES)
 // ============================================================================
 
-router.delete('/events/:id', authenticate, async (req, res) => {
+router.delete('/events/:id', authenticate, authorizeRoles('Admin'), async (req, res) => {
     try {
         const orgId = getOrgId(req);
         const userId = getUserId(req);
@@ -648,7 +709,7 @@ router.put('/working-hours', authenticate, async (req, res) => {
 // 7. SMART MEETING SCHEDULING ("FIND A TIME")
 // ============================================================================
 
-router.post('/smart-schedule', authenticate, calendarWriteLimiter, async (req, res) => {
+router.post('/smart-schedule', authenticate, authorizeRoles('Admin'), calendarWriteLimiter, async (req, res) => {
     try {
         const orgId = getOrgId(req);
         if (!orgId) return res.status(400).json({ message: 'Organization context required.' });

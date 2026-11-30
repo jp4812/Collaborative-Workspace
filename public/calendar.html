@@ -26,9 +26,55 @@
             --font-display: 'Space Grotesk', 'Inter', sans-serif;
         }
     </style>
+
+    <!-- Calendar-only layout overrides: keep shared application styles intact. -->
+    <style>
+        .nx-calendar-body .nx-cal-page { box-sizing:border-box; display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; padding:20px 24px; }
+        .nx-calendar-body .nx-cal-header { position:relative; z-index:5; flex:0 0 auto; }
+        .nx-calendar-body .nx-cal-toolbar { gap:8px; align-items:center; }
+        .nx-calendar-body .nx-cal-toolbar > * { flex-shrink:0; }
+        .nx-calendar-body .nx-cal-toolbar > .flex-1 { flex:1 1 8px; }
+        .nx-calendar-body .nx-cal-ctrl { box-sizing:border-box; height:34px; min-height:34px; border-radius:7px; font-size:12px; line-height:1.2; }
+        .nx-calendar-body .nx-cal-view-select { width:auto; min-width:96px; max-width:150px; }
+        .nx-calendar-body #calViewSegmented { display:none !important; }
+        .nx-calendar-body .nx-cal-search { flex:0 1 190px; min-width:125px; }
+        .nx-calendar-body #calSearchInput { padding-left:32px !important; padding-right:10px; width:100%; }
+        .nx-calendar-body .nx-cal-search > svg, .nx-calendar-body .nx-cal-search > i { position:absolute; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; }
+        .nx-calendar-body #calFilterPopover { position:absolute; top:calc(100% + 8px); right:0; width:min(300px, calc(100vw - 32px)); max-height:65vh; overflow:auto; padding:12px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; box-shadow:0 8px 24px #14123d18; z-index:30; }
+        .nx-calendar-body #calFilterPopover .form-select { width:100%; min-width:0; }
+        .nx-calendar-body #calendarShell { flex:1 1 auto; min-height:0; min-width:0; align-items:stretch; gap:12px; }
+        .nx-calendar-body .nx-cal-aside { box-sizing:border-box; width:232px; max-width:100%; min-height:0; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
+        .nx-calendar-body .nx-cal-main { box-sizing:border-box; min-width:0; min-height:0; padding:0; overflow:hidden; display:flex; flex-direction:column; }
+        .nx-calendar-body #nexusFullCalendar { flex:1 1 auto; min-width:0; min-height:0; width:100%; }
+        .nx-calendar-body #nexusFullCalendar .fc { min-width:0; }
+        .nx-calendar-body #nexusFullCalendar .fc-daygrid-day-number { font-size:12px; padding:6px 8px; }
+        .nx-calendar-body #nexusFullCalendar .fc-col-header-cell-cushion { font-size:12px; padding:8px 4px; }
+        .nx-calendar-body #upcomingEventsList { font-size:12px; }
+        .nx-calendar-body #upcomingEventsList svg { max-height:90px; max-width:100%; }
+        @media (min-width:1024px) {
+            .nx-calendar-body .nx-cal-page { height:100vh; height:100dvh; overflow:hidden; }
+            .nx-calendar-body #calendarShell { height:0; }
+            .nx-calendar-body .nx-cal-main { height:100%; }
+            .nx-calendar-body #nexusFullCalendar { height:100%; }
+        }
+        @media (max-width:1023px) {
+            .nx-calendar-body .nx-cal-page { padding:14px; }
+            .nx-calendar-body #calendarShell { min-height:480px; }
+            .nx-calendar-body .nx-cal-main { min-height:480px; }
+        }
+        @media (max-width:640px) {
+            .nx-calendar-body .nx-cal-page { padding:10px; }
+            .nx-calendar-body .nx-cal-search { flex:1 1 150px; }
+            .nx-calendar-body #calendarShell { display:flex; flex-direction:column; }
+            .nx-calendar-body .nx-cal-aside { width:100%; max-height:300px; }
+            .nx-calendar-body #calFilterPopover { right:auto; left:0; }
+        }
+        .nx-calendar-body .nx-cal-aside.hidden, .nx-calendar-body #calFilterPopover.hidden { display:none; }
+    </style>
+
 </head>
 
-<body class="nx-app bg-ground min-h-screen text-ink flex flex-col">
+<body class="nx-calendar-body nx-app bg-ground min-h-screen text-ink flex flex-col">
 
     <!-- Branded Full-Page Loader -->
     <div id="nxLoader" class="nx-loader" role="status" aria-live="polite">
@@ -85,49 +131,61 @@
         <div id="dueRemindersBanner" class="hidden space-y-1.5 flex-none" role="status"></div>
 
         <!-- Compact Two-Row Header -->
-        <header class="flex-none space-y-2">
-            <!-- Row 1: Heading + Primary Actions -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <h1 class="font-display text-xl font-semibold tracking-tight text-ink">Calendar</h1>
-                <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" id="openWorkingHoursBtn" class="nx-cal-ctrl border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:border-slate-300 hover:text-ink inline-flex items-center gap-1.5 transition">
-                        <i data-lucide="clock" class="w-3.5 h-3.5 text-slate-500"></i> <span>Working Hours</span>
-                    </button>
-                    <button type="button" id="findTimeHeaderBtn" class="nx-cal-ctrl border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:border-slate-300 hover:text-ink inline-flex items-center gap-1.5 transition">
-                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-primary"></i> <span>Find a Time</span>
-                    </button>
-                    <button type="button" id="newEventBtn" class="nx-cal-ctrl bg-primary hover:bg-primary-hover text-white font-medium px-3.5 inline-flex items-center gap-1.5 transition">
-                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> <span>New Event</span>
+        <header class="nx-cal-header flex-none space-y-1.5">
+            <!-- Row 1: Heading + Admin-Only New Event -->
+            <div class="nx-cal-heading flex flex-wrap items-center justify-between gap-2">
+                <h1 class="font-display text-[22px] sm:text-[24px] font-semibold tracking-tight text-ink leading-tight">Calendar</h1>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" id="newEventBtn" class="nx-cal-ctrl hidden bg-primary hover:bg-primary-hover text-white font-medium px-3.5 inline-flex items-center gap-1.5 transition cursor-pointer">
+                        <i data-lucide="plus" class="w-4 h-4"></i> <span>New Event</span>
                     </button>
                 </div>
             </div>
 
-            <!-- Row 2: Navigation, Month/Year, Search, Filter Popover & View Switcher -->
-            <div class="flex flex-wrap items-center gap-2">
-                <button type="button" id="toggleCalSidebarBtn" class="nx-cal-ctrl w-[34px] border border-slate-200 bg-white text-slate-600 hover:text-ink inline-flex items-center justify-center transition" title="Toggle calendar sidebar" aria-label="Toggle calendar sidebar">
-                    <i data-lucide="panel-left" class="w-4 h-4"></i>
-                </button>
-                <button type="button" id="calTodayBtn" class="nx-cal-ctrl border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:border-slate-300 hover:text-ink transition">Today</button>
-                <div class="inline-flex items-center rounded-lg border border-slate-200 bg-white h-[34px]">
-                    <button type="button" id="calPrevBtn" class="px-2 h-full text-slate-500 hover:text-ink" aria-label="Previous"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-                    <button type="button" id="calNextBtn" class="px-2 h-full text-slate-500 hover:text-ink border-l border-slate-100" aria-label="Next"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+            <!-- Row 2: Arrows, Month/Year Picker · Search, Filter, View Selector -->
+            <div class="nx-cal-toolbar flex flex-wrap items-center gap-1.5">
+                <div class="inline-flex items-center">
+                    <button type="button" id="calPrevBtn" class="nx-cal-icon-btn" aria-label="Previous"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                    <button type="button" id="calNextBtn" class="nx-cal-icon-btn" aria-label="Next"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
                 </div>
-                <span id="calRangeTitle" class="text-sm font-semibold text-ink px-1.5">Loading…</span>
+                <div class="relative" id="calDatePickerWrap">
+                    <button type="button" id="calDatePickerBtn" aria-expanded="false" aria-controls="calDatePickerPopover" class="nx-cal-ghost px-2 inline-flex items-center gap-1.5">
+                        <span id="calRangeTitle" class="font-display text-[18px] sm:text-[20px] font-semibold text-ink tracking-tight">Loading…</span>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                    </button>
 
-                <div class="flex-1 min-w-[8px]"></div>
-
-                <!-- Compact Search (proper left padding so icon never overlaps) -->
-                <div class="relative w-44 sm:w-56">
-                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"></i>
-                    <input id="calSearchInput" type="text" placeholder="Search events…" aria-label="Search events" class="nx-cal-ctrl w-full border border-slate-200 bg-white pl-8 pr-2.5 text-xs text-ink outline-none focus:border-primary">
+                    <div id="calDatePickerPopover" class="nx-cal-popover nx-cal-datepicker-popover hidden space-y-2.5">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <select id="dpMonthSelect" aria-label="Select month" class="form-select text-xs flex-1 py-1"></select>
+                            <select id="dpYearSelect" aria-label="Select year" class="form-select text-xs w-20 py-1"></select>
+                            <div class="flex gap-0.5 shrink-0">
+                                <button type="button" id="miniPrevBtn" class="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-ink" aria-label="Previous month"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>
+                                <button type="button" id="miniNextBtn" class="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-ink" aria-label="Next month"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-7 text-center text-[11px] font-medium text-slate-400">
+                            <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+                        </div>
+                        <div id="miniCalGrid" class="nx-mini-cal-grid"></div>
+                    </div>
                 </div>
 
-                <!-- Filter Popover Trigger -->
+                <div class="flex-1 min-w-[12px]"></div>
+
+                <!-- Expandable Search Control -->
+                <div id="calSearchWrap" class="nx-cal-search-wrap">
+                    <button type="button" id="calSearchToggleBtn" class="nx-cal-icon-btn" aria-label="Search events" title="Search events">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </button>
+                    <input id="calSearchInput" type="text" placeholder="Search events…" aria-label="Search events" class="nx-cal-search-input">
+                </div>
+
+                <!-- Minimal Filter Button + Popover -->
                 <div class="relative" id="calFilterPopoverWrap">
-                    <button type="button" id="toggleCalFilterPopoverBtn" aria-expanded="false" class="nx-cal-ctrl border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:border-slate-300 inline-flex items-center gap-1.5 transition">
-                        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-slate-500"></i>
+                    <button type="button" id="toggleCalFilterPopoverBtn" aria-controls="calFilterPopover" aria-expanded="false" class="nx-cal-ghost">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-slate-500"></i>
                         <span>Filter</span>
-                        <span id="calFilterCount" class="hidden rounded-full bg-indigo-50 px-1.5 text-[10px] font-semibold text-primary">0</span>
+                        <span id="calFilterCount" class="hidden rounded-full bg-indigo-100 px-1.5 py-0.2 text-[11px] font-semibold text-primary">0</span>
                     </button>
 
                     <div id="calFilterPopover" class="nx-cal-popover hidden space-y-2.5 text-xs">
@@ -143,6 +201,9 @@
                                 <option value="Personal Event">Personal Event</option>
                                 <option value="Organization Event">Organization Event</option>
                                 <option value="Workspace Event">Workspace Event</option>
+                                <option value="Training">Training</option>
+                                <option value="Holiday">Holiday</option>
+                                <option value="Team Event">Team Event</option>
                             </select>
                         </div>
                         <div>
@@ -180,19 +241,18 @@
                     </div>
                 </div>
 
-                <!-- Segmented View Control (desktop) -->
-                <div id="calViewSegmented" class="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 h-[34px] text-xs font-medium" role="group" aria-label="Calendar view">
-                    <button type="button" data-cal-view="dayGridMonth" class="px-2.5 h-full rounded-md bg-indigo-50 text-primary font-semibold">Month</button>
-                    <button type="button" data-cal-view="timeGridWeek" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink">Week</button>
-                    <button type="button" data-cal-view="timeGridDay" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink">Day</button>
-                    <button type="button" data-cal-view="listWeek" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink">Agenda</button>
+                <!-- Compact View Selector -->
+                <div id="calViewSegmented" class="nx-cal-view-segmented" role="group" aria-label="Calendar view">
+                    <button type="button" data-cal-view="dayGridMonth" class="px-2.5 h-full rounded-md bg-white text-ink shadow-2xs font-medium cursor-pointer">Month</button>
+                    <button type="button" data-cal-view="timeGridWeek" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink cursor-pointer">Week</button>
+                    <button type="button" data-cal-view="timeGridDay" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink cursor-pointer">Day</button>
+                    <button type="button" data-cal-view="listWeek" class="px-2.5 h-full rounded-md text-slate-600 hover:text-ink cursor-pointer">Agenda</button>
                 </div>
-                <!-- Mobile View Select -->
-                <select id="calViewSelect" aria-label="Calendar view" class="sm:hidden nx-cal-ctrl border border-slate-200 bg-white px-2 text-xs">
-                    <option value="listWeek">Agenda</option>
+                <select id="calViewSelect" aria-label="Calendar view" class="nx-cal-ctrl nx-cal-view-select border border-slate-200 bg-white px-2 text-xs">
                     <option value="dayGridMonth">Month</option>
                     <option value="timeGridWeek">Week</option>
                     <option value="timeGridDay">Day</option>
+                    <option value="listWeek">Agenda</option>
                 </select>
             </div>
 
@@ -205,50 +265,47 @@
 
         <!-- Full-Height Calendar Workspace -->
         <div id="calendarShell" class="nx-calendar-shell">
-            <!-- Compact Collapsible Secondary Sidebar (232px) -->
-            <aside class="nx-cal-aside">
-                <!-- Mini Calendar -->
-                <div>
-                    <div class="flex items-center justify-between mb-1.5">
-                        <span id="miniMonthLabel" class="text-xs font-semibold text-ink"></span>
-                        <div class="flex gap-0.5">
-                            <button type="button" id="miniPrevBtn" class="p-1 text-slate-400 hover:text-ink" aria-label="Previous month"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>
-                            <button type="button" id="miniNextBtn" class="p-1 text-slate-400 hover:text-ink" aria-label="Next month"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-7 text-center text-[10px] font-medium text-slate-400 mb-0.5">
-                        <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
-                    </div>
-                    <div id="miniCalGrid" class="nx-mini-cal-grid"></div>
-                </div>
-
-                <!-- My Calendars -->
-                <div class="pt-2.5 border-t border-slate-100 space-y-0.5">
-                    <p class="text-[11px] font-medium text-slate-400 px-1.5 mb-1">My calendars</p>
-                    <button type="button" data-scope="all" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs font-medium bg-indigo-50 text-primary">
+            <!-- Simplified Secondary Sidebar (208px, no enclosing border) -->
+            <aside id="calendarSecondarySidebar" class="nx-cal-aside" aria-label="Calendar navigation">
+                <!-- My Calendars (monochrome Lucide icons, subtle active state) -->
+                <div class="space-y-0.5">
+                    <p class="text-[11px] font-medium text-slate-400 px-2 mb-1">My calendars</p>
+                    <button type="button" data-scope="all" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[13px] font-medium bg-indigo-50 text-primary">
                         <i data-lucide="layers" class="w-3.5 h-3.5 shrink-0"></i><span>All Calendars</span>
                     </button>
-                    <button type="button" data-scope="personal" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
-                        <i data-lucide="user" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i><span>My Calendar</span>
+                    <button type="button" data-scope="personal" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[13px] text-slate-600 hover:bg-slate-200/50">
+                        <i data-lucide="user" class="w-3.5 h-3.5 shrink-0"></i><span>My Calendar</span>
                     </button>
-                    <button type="button" data-scope="workspace" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
-                        <i data-lucide="folder" class="w-3.5 h-3.5 text-indigo-500 shrink-0"></i><span>Workspace Calendar</span>
-                    </button>
-                    <button type="button" data-scope="department" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
-                        <i data-lucide="users" class="w-3.5 h-3.5 text-purple-500 shrink-0"></i><span>Department Calendar</span>
-                    </button>
-                    <button type="button" data-scope="organization" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
-                        <i data-lucide="building-2" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i><span>Organization Calendar</span>
+                    <div>
+                        <button type="button" id="wsScopeToggle" data-scope="workspace" aria-expanded="false" class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-[13px] text-slate-600 hover:bg-slate-200/50">
+                            <span class="flex items-center gap-2 min-w-0">
+                                <i data-lucide="folder" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">Workspaces</span>
+                            </span>
+                            <i id="wsScopeChevron" data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform"></i>
+                        </button>
+                        <div id="wsScopeSublist" class="hidden pl-5 pr-1 py-1 space-y-0.5"></div>
+                    </div>
+                    <div>
+                        <button type="button" id="deptScopeToggle" data-scope="department" aria-expanded="false" class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-[13px] text-slate-600 hover:bg-slate-200/50">
+                            <span class="flex items-center gap-2 min-w-0">
+                                <i data-lucide="users" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">Departments</span>
+                            </span>
+                            <i id="deptScopeChevron" data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform"></i>
+                        </button>
+                        <div id="deptScopeSublist" class="hidden pl-5 pr-1 py-1 space-y-0.5"></div>
+                    </div>
+                    <button type="button" data-scope="organization" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[13px] text-slate-600 hover:bg-slate-200/50">
+                        <i data-lucide="building-2" class="w-3.5 h-3.5 shrink-0"></i><span>Organization</span>
                     </button>
                 </div>
 
-                <!-- Upcoming Events -->
-                <div class="pt-2.5 border-t border-slate-100 space-y-1.5">
+                <!-- Upcoming Events (Agenda-style list) -->
+                <div class="pt-3 border-t border-slate-200/75 space-y-1.5">
                     <div class="flex items-center justify-between px-1">
                         <p class="text-[11px] font-medium text-slate-400">Upcoming</p>
                         <button type="button" id="viewAllUpcomingBtn" class="text-[11px] font-medium text-primary hover:underline">View all</button>
                     </div>
-                    <div id="upcomingEventsList" class="space-y-1"></div>
+                    <div id="upcomingEventsList" class="divide-y divide-slate-200/60"></div>
                 </div>
             </aside>
 
@@ -340,6 +397,9 @@
                                 <option value="Personal Event">Personal Event</option>
                                 <option value="Workspace Event">Workspace Event</option>
                                 <option value="Organization Event">Organization Event</option>
+                                <option value="Training">Training</option>
+                                <option value="Holiday">Holiday</option>
+                                <option value="Team Event">Team Event</option>
                             </select>
                         </div>
                         <div>

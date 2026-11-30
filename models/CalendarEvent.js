@@ -85,6 +85,9 @@ const calendarEventSchema = new mongoose.Schema(
                 'Milestone',
                 'Sprint',
                 'Review',
+                'Training',
+                'Holiday',
+                'Team Event',
                 'Personal Event',
                 'Organization Event',
                 'Workspace Event'

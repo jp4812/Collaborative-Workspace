@@ -11,6 +11,7 @@ import {
 import {
     calendarState,
     CATEGORY_STYLES,
+    isAdmin,
     getLocalTimezone,
     formatReadableDateTime,
     renderEmptyIllustration,
@@ -33,6 +34,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     try {
+        applyRolePermissionsUI();
         await loadReferenceOptions();
         initEventDrawer(() => calendarState.calendar?.refetchEvents());
         setupWorkingHoursModal();
@@ -79,24 +81,164 @@ async function loadReferenceOptions() {
     populate('evWorkspace', calendarState.workspaces, 'Select Workspace', '');
     populate('filterDepartment', calendarState.departments, 'All Departments', 'ALL');
     populate('evDepartment', calendarState.departments, 'Select Department', '');
+
+    renderScopeSublists();
+}
+
+function getAccessibleDepartments() {
+    if (isAdmin()) return calendarState.departments;
+    const rawDept = calendarState.currentUser?.department;
+    const userDeptId = typeof rawDept === 'object' ? rawDept?._id : rawDept;
+    if (!userDeptId) return [];
+    return calendarState.departments.filter((d) => String(d._id) === String(userDeptId));
+}
+
+function syncScopeNavUI() {
+    const activeScope = calendarState.filters.scope;
+    const activeWs = calendarState.filters.workspaceId;
+    const activeDept = calendarState.filters.departmentId;
+
+    document.querySelectorAll('[data-scope]').forEach((b) => {
+        const isExpandable = b.id === 'wsScopeToggle' || b.id === 'deptScopeToggle';
+        const isActive = b.dataset.scope === activeScope;
+        const layout = isExpandable ? 'justify-between' : '';
+        b.className = isActive
+            ? `w-full flex items-center ${layout} gap-2 px-2 py-1.5 rounded-md text-[13px] font-medium bg-indigo-50 text-primary`
+            : `w-full flex items-center ${layout} gap-2 px-2 py-1.5 rounded-md text-[13px] text-slate-600 hover:bg-slate-200/50`;
+    });
+
+    document.querySelectorAll('[data-scope-ws]').forEach((btn) => {
+        const isActive = activeScope === 'workspace' && String(btn.dataset.scopeWs) === String(activeWs);
+        btn.className = isActive
+            ? 'w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] font-medium bg-indigo-50/80 text-primary text-left'
+            : 'w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] text-slate-600 hover:bg-slate-200/50 text-left';
+    });
+
+    document.querySelectorAll('[data-scope-dept]').forEach((btn) => {
+        const isActive = activeScope === 'department' && String(btn.dataset.scopeDept) === String(activeDept);
+        btn.className = isActive
+            ? 'w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] font-medium bg-indigo-50/80 text-primary text-left'
+            : 'w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] text-slate-600 hover:bg-slate-200/50 text-left';
+    });
+}
+
+function renderScopeSublists() {
+    const wsSub = document.getElementById('wsScopeSublist');
+    if (wsSub) {
+        wsSub.replaceChildren();
+        if (!calendarState.workspaces.length) {
+            const empty = document.createElement('p');
+            empty.className = 'text-[11.5px] text-slate-400 px-2 py-1';
+            empty.textContent = 'No workspaces available';
+            wsSub.appendChild(empty);
+        } else {
+            for (const ws of calendarState.workspaces) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.scopeWs = ws._id;
+                btn.className = 'w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] text-slate-600 hover:bg-slate-200/50 text-left';
+                const dot = document.createElement('span');
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0';
+                const lbl = document.createElement('span');
+                lbl.className = 'truncate';
+                lbl.textContent = ws.name;
+                btn.append(dot, lbl);
+                btn.addEventListener('click', () => {
+                    calendarState.filters.scope = 'workspace';
+                    calendarState.filters.workspaceId = ws._id;
+                    calendarState.filters.departmentId = 'ALL';
+                    const fWs = document.getElementById('filterWorkspace');
+                    const fDept = document.getElementById('filterDepartment');
+                    if (fWs) fWs.value = ws._id;
+                    if (fDept) fDept.value = 'ALL';
+                    syncScopeNavUI();
+                    updateFilterChipsUI();
+                    calendarState.calendar?.refetchEvents();
+                });
+                wsSub.appendChild(btn);
+            }
+        }
+    }
+
+    const deptSub = document.getElementById('deptScopeSublist');
+    if (deptSub) {
+        deptSub.replaceChildren();
+        const depts = getAccessibleDepartments();
+        if (!depts.length) {
+            const empty = document.createElement('p');
+            empty.className = 'text-[11.5px] text-slate-400 px-2 py-1';
+            empty.textContent = 'No departments available';
+            deptSub.appendChild(empty);
+        } else {
+            for (const dept of depts) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.scopeDept = dept._id;
+                btn.className = 'w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] text-slate-600 hover:bg-slate-200/50 text-left';
+                const dot = document.createElement('span');
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0';
+                const lbl = document.createElement('span');
+                lbl.className = 'truncate';
+                lbl.textContent = dept.name;
+                btn.append(dot, lbl);
+                btn.addEventListener('click', () => {
+                    calendarState.filters.scope = 'department';
+                    calendarState.filters.departmentId = dept._id;
+                    calendarState.filters.workspaceId = 'ALL';
+                    const fWs = document.getElementById('filterWorkspace');
+                    const fDept = document.getElementById('filterDepartment');
+                    if (fDept) fDept.value = dept._id;
+                    if (fWs) fWs.value = 'ALL';
+                    syncScopeNavUI();
+                    updateFilterChipsUI();
+                    calendarState.calendar?.refetchEvents();
+                });
+                deptSub.appendChild(btn);
+            }
+        }
+    }
+    syncScopeNavUI();
+}
+
+function applyRolePermissionsUI() {
+    const admin = isAdmin();
+    const newBtn = document.getElementById('newEventBtn');
+    const findBtn = document.getElementById('findTimeHeaderBtn');
+    if (admin) {
+        newBtn?.classList.remove('hidden');
+        findBtn?.classList.remove('hidden');
+    } else {
+        newBtn?.remove();
+        findBtn?.remove();
+    }
 }
 
 function initFullCalendar() {
     const calEl = document.getElementById('nexusFullCalendar');
     if (!calEl || !window.FullCalendar) return;
 
+    const admin = isAdmin();
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
     const isDesktop = window.matchMedia('(min-width: 901px)').matches;
     const cal = new window.FullCalendar.Calendar(calEl, {
         initialView: isMobile ? 'listWeek' : 'dayGridMonth',
         headerToolbar: false,
+        dayHeaderFormat: { weekday: 'short' },
         height: isDesktop ? '100%' : 'auto',
         expandRows: true,
         fixedWeekCount: false,
         nowIndicator: true,
-        selectable: true,
-        editable: true,
+        displayEventTime: true,
+        eventTimeFormat: { hour: 'numeric', minute: '2-digit', meridiem: 'short' },
+        selectable: admin,
+        editable: admin,
+        eventStartEditable: admin,
+        eventDurationEditable: admin,
         dayMaxEvents: 3,
+        eventDidMount: (info) => {
+            const accent = info.event.borderColor || '#3b2fd9';
+            info.el.style.setProperty('--nx-ev-accent', accent);
+        },
         events: async (info, successCb, failureCb) => {
             try {
                 const f = calendarState.filters;
@@ -128,7 +270,7 @@ function initFullCalendar() {
                         backgroundColor: style.bg,
                         borderColor: style.border,
                         textColor: style.text,
-                        editable: Boolean(ev.canEdit && !ev.isRecurringInstance),
+                        editable: Boolean(admin && ev.canEdit && !ev.isRecurringInstance),
                         extendedProps: ev
                     };
                 });
@@ -139,8 +281,15 @@ function initFullCalendar() {
         },
         datesSet: (info) => {
             document.getElementById('calRangeTitle').textContent = info.view.title;
+            const d = info.view.currentStart;
+            if (d) {
+                calendarState.selectedDate = d;
+                calendarState.miniCalDate = new Date(d.getFullYear(), d.getMonth(), 1);
+                renderMiniCalendar();
+            }
         },
         select: (info) => {
+            if (!isAdmin()) return;
             openCreateEventDrawer({ start: info.start, end: info.end, allDay: info.allDay });
         },
         eventClick: (info) => {
@@ -205,7 +354,7 @@ function setCalendarView(viewName) {
     document.querySelectorAll('[data-cal-view]').forEach((b) => {
         const active = b.dataset.calView === viewName;
         b.className = active
-            ? 'px-2.5 h-full rounded-md bg-indigo-50 text-primary font-semibold'
+            ? 'px-2.5 h-full rounded-md bg-white text-ink shadow-2xs font-medium'
             : 'px-2.5 h-full rounded-md text-slate-600 hover:text-ink';
     });
     const mobSel = document.getElementById('calViewSelect');
@@ -254,6 +403,7 @@ function updateFilterChipsUI() {
         rm.textContent = '×';
         rm.onclick = () => {
             c.clear();
+            syncScopeNavUI();
             updateFilterChipsUI();
             calendarState.calendar?.refetchEvents();
         };
@@ -327,17 +477,61 @@ function initToolbarAndFilters() {
         calendarState.calendar?.refetchEvents();
     });
 
-    // Scope buttons
+    // Scope buttons (with expandable Workspaces and Departments selectors)
+    const toggleSublist = (btn, sublistId, chevronId, forceExpand = null) => {
+        const sub = document.getElementById(sublistId);
+        const chev = document.getElementById(chevronId);
+        if (!sub) return;
+        const willExpand = forceExpand !== null ? forceExpand : sub.classList.contains('hidden');
+        sub.classList.toggle('hidden', !willExpand);
+        btn.setAttribute('aria-expanded', String(willExpand));
+        if (chev) chev.classList.toggle('rotate-90', willExpand);
+    };
+
     document.querySelectorAll('[data-scope]').forEach((btn) => {
         btn.addEventListener('click', () => {
-            calendarState.filters.scope = btn.dataset.scope;
-            document.querySelectorAll('[data-scope]').forEach((b) => {
-                b.className = b === btn
-                    ? 'w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs font-medium bg-indigo-50 text-primary'
-                    : 'w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50';
-            });
+            const targetScope = btn.dataset.scope;
+            const wasActive = calendarState.filters.scope === targetScope;
+
+            if (targetScope === 'workspace') {
+                toggleSublist(btn, 'wsScopeSublist', 'wsScopeChevron', wasActive ? null : true);
+            } else if (targetScope === 'department') {
+                toggleSublist(btn, 'deptScopeSublist', 'deptScopeChevron', wasActive ? null : true);
+            }
+
+            calendarState.filters.scope = targetScope;
+            calendarState.filters.workspaceId = 'ALL';
+            calendarState.filters.departmentId = 'ALL';
+            const fWs = document.getElementById('filterWorkspace');
+            const fDept = document.getElementById('filterDepartment');
+            if (fWs) fWs.value = 'ALL';
+            if (fDept) fDept.value = 'ALL';
+
+            syncScopeNavUI();
+            updateFilterChipsUI();
             calendarState.calendar?.refetchEvents();
         });
+    });
+
+    // Expandable search toggle
+    const searchWrap = document.getElementById('calSearchWrap');
+    const searchToggle = document.getElementById('calSearchToggleBtn');
+    const searchInput = document.getElementById('calSearchInput');
+    searchToggle?.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+    });
+    searchToggle?.addEventListener('click', () => {
+        const open = searchWrap.classList.toggle('is-open');
+        if (open) searchInput?.focus();
+    });
+    searchInput?.addEventListener('blur', () => {
+        if (!searchInput.value.trim()) searchWrap.classList.remove('is-open');
+    });
+    searchInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !searchInput.value.trim()) {
+            searchWrap.classList.remove('is-open');
+            searchToggle?.focus();
+        }
     });
 
     // Filters
@@ -372,6 +566,61 @@ function initToolbarAndFilters() {
 }
 
 function initMiniCalendar() {
+    const wrap = document.getElementById('calDatePickerWrap');
+    const btn = document.getElementById('calDatePickerBtn');
+    const popover = document.getElementById('calDatePickerPopover');
+    const monthSel = document.getElementById('dpMonthSelect');
+    const yearSel = document.getElementById('dpYearSelect');
+
+    if (monthSel) {
+        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        months.forEach((m, idx) => {
+            const opt = document.createElement('option');
+            opt.value = String(idx);
+            opt.textContent = m;
+            monthSel.appendChild(opt);
+        });
+        monthSel.addEventListener('change', () => {
+            calendarState.miniCalDate.setMonth(Number(monthSel.value));
+            renderMiniCalendar();
+        });
+    }
+
+    if (yearSel) {
+        const curYear = new Date().getFullYear();
+        for (let y = curYear - 5; y <= curYear + 5; y++) {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = String(y);
+            yearSel.appendChild(opt);
+        }
+        yearSel.addEventListener('change', () => {
+            calendarState.miniCalDate.setFullYear(Number(yearSel.value));
+            renderMiniCalendar();
+        });
+    }
+
+    btn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const hidden = popover.classList.toggle('hidden');
+        btn.setAttribute('aria-expanded', String(!hidden));
+        if (!hidden) renderMiniCalendar();
+    });
+
+    document.addEventListener('click', (e) => {
+        if (popover && !popover.classList.contains('hidden') && wrap && !wrap.contains(e.target)) {
+            popover.classList.add('hidden');
+            btn?.setAttribute('aria-expanded', 'false');
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && popover && !popover.classList.contains('hidden')) {
+            popover.classList.add('hidden');
+            btn?.setAttribute('aria-expanded', 'false');
+        }
+    });
+
     document.getElementById('miniPrevBtn')?.addEventListener('click', () => {
         calendarState.miniCalDate.setMonth(calendarState.miniCalDate.getMonth() - 1);
         renderMiniCalendar();
@@ -387,14 +636,20 @@ function renderMiniCalendar() {
     const dt = calendarState.miniCalDate;
     const year = dt.getFullYear();
     const month = dt.getMonth();
-    document.getElementById('miniMonthLabel').textContent = dt.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+
+    const monthSel = document.getElementById('dpMonthSelect');
+    const yearSel = document.getElementById('dpYearSelect');
+    if (monthSel) monthSel.value = String(month);
+    if (yearSel) yearSel.value = String(year);
 
     const grid = document.getElementById('miniCalGrid');
+    if (!grid) return;
     grid.replaceChildren();
 
     const firstDay = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const todayStr = new Date().toDateString();
+    const selectedStr = calendarState.selectedDate ? new Date(calendarState.selectedDate).toDateString() : '';
 
     for (let i = 0; i < firstDay; i++) {
         const blank = document.createElement('span');
@@ -403,12 +658,18 @@ function renderMiniCalendar() {
 
     for (let d = 1; d <= daysInMonth; d++) {
         const cellDate = new Date(year, month, d);
+        const isToday = cellDate.toDateString() === todayStr;
+        const isSel = cellDate.toDateString() === selectedStr;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `nx-mini-day${cellDate.toDateString() === todayStr ? ' is-today' : ''}`;
+        btn.className = `nx-mini-day${isToday ? ' is-today' : ''}${isSel ? ' is-selected' : ''}`;
         btn.textContent = String(d);
         btn.addEventListener('click', () => {
+            calendarState.selectedDate = cellDate;
             calendarState.calendar?.gotoDate(cellDate);
+            renderMiniCalendar();
+            document.getElementById('calDatePickerPopover')?.classList.add('hidden');
+            document.getElementById('calDatePickerBtn')?.setAttribute('aria-expanded', 'false');
         });
         grid.appendChild(btn);
     }
@@ -425,38 +686,60 @@ function renderUpcomingSidebar(events) {
 
     list.replaceChildren();
     if (!upcoming.length) {
+        const emptyByScope = {
+            workspace: ['No workspace events', 'No upcoming events or deadlines in this workspace.'],
+            department: ['No department events', 'No upcoming events for this department.'],
+            organization: ['No organization events', 'No upcoming company-wide events or holidays.'],
+            personal: ['Your schedule is clear.', 'No upcoming personal events or tasks.'],
+            all: ['Your schedule is clear.', 'No upcoming events.']
+        };
+        const [title, subtitle] = emptyByScope[calendarState.filters.scope] || emptyByScope.all;
         renderEmptyIllustration(
             list,
             calendarState.filters.search ? 'cal-empty-search' : 'cal-empty-upcoming',
-            calendarState.filters.search ? 'No matching events' : 'No upcoming events',
-            calendarState.filters.search ? 'Try a different search query.' : 'Your upcoming schedule is clear.'
+            calendarState.filters.search ? 'No matching events' : title,
+            calendarState.filters.search ? 'Try a different search query.' : subtitle
         );
         return;
     }
 
     const tz = getLocalTimezone();
+    let lastGroupLabel = '';
     for (const ev of upcoming) {
+        const startDt = new Date(ev.startTime);
+        const groupLabel = startDt.toDateString() === now.toDateString()
+            ? 'Today'
+            : startDt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+        if (groupLabel !== lastGroupLabel) {
+            lastGroupLabel = groupLabel;
+            const grpHdr = document.createElement('div');
+            grpHdr.className = 'text-[10.5px] font-semibold text-slate-400 pt-2 pb-0.5 px-1 border-none';
+            grpHdr.textContent = groupLabel;
+            list.appendChild(grpHdr);
+        }
+
         const style = CATEGORY_STYLES[ev.category] || CATEGORY_STYLES['Meeting'];
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'w-full text-left rounded-lg px-2.5 py-2 hover:bg-slate-50 transition flex items-start gap-2';
+        btn.className = 'w-full text-left px-1.5 py-2 hover:bg-slate-200/40 transition flex items-start gap-2';
         btn.addEventListener('click', () => openEventDetailDrawer(ev));
 
-        const dot = document.createElement('span');
-        dot.className = 'w-2 h-2 rounded-full mt-1.5 shrink-0';
-        dot.style.backgroundColor = style.border;
+        const bar = document.createElement('span');
+        bar.className = 'w-1 h-7 rounded-full mt-0.5 shrink-0';
+        bar.style.backgroundColor = style.border;
 
         const info = document.createElement('div');
         info.className = 'min-w-0';
         const t = document.createElement('div');
-        t.className = 'text-xs font-medium text-ink truncate';
+        t.className = 'text-[12.5px] font-medium text-ink truncate';
         t.textContent = ev.title;
         const tm = document.createElement('div');
-        tm.className = 'text-[10.5px] text-slate-400 truncate';
-        tm.textContent = `${formatReadableDateTime(ev.startTime, tz)} · ${ev.category}`;
+        tm.className = 'text-[11px] text-slate-500 truncate';
+        tm.textContent = `${ev.allDay ? 'All day' : formatReadableDateTime(ev.startTime, tz).split('·')[1]?.trim() || ''} · ${ev.category}`;
         info.append(t, tm);
 
-        btn.append(dot, info);
+        btn.append(bar, info);
         list.appendChild(btn);
     }
 }

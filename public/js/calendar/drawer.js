@@ -59,8 +59,29 @@ export function initEventDrawer(onRefreshCalendar) {
 
     // Scope visibility helper
     document.getElementById('evScope')?.addEventListener('change', (e) => {
-        document.getElementById('evWorkspaceWrap').classList.toggle('hidden', e.target.value !== 'workspace');
-        document.getElementById('evDeptWrap').classList.toggle('hidden', e.target.value !== 'department');
+        const val = e.target.value;
+        document.getElementById('evWorkspaceWrap').classList.toggle('hidden', val !== 'workspace');
+        document.getElementById('evDeptWrap').classList.toggle('hidden', val !== 'department');
+
+        if (val === 'workspace') {
+            const wsSel = document.getElementById('evWorkspace');
+            if (wsSel && !wsSel.value) {
+                if (calendarState.filters?.workspaceId && calendarState.filters.workspaceId !== 'ALL') {
+                    wsSel.value = calendarState.filters.workspaceId;
+                } else if (calendarState.workspaces?.length === 1) {
+                    wsSel.value = calendarState.workspaces[0]._id;
+                }
+            }
+        } else if (val === 'department') {
+            const deptSel = document.getElementById('evDepartment');
+            if (deptSel && !deptSel.value) {
+                if (calendarState.filters?.departmentId && calendarState.filters.departmentId !== 'ALL') {
+                    deptSel.value = calendarState.filters.departmentId;
+                } else if (calendarState.departments?.length === 1) {
+                    deptSel.value = calendarState.departments[0]._id;
+                }
+            }
+        }
     });
 
     // Recurrence preset toggle
@@ -109,6 +130,21 @@ export function initEventDrawer(onRefreshCalendar) {
         const remVal = document.getElementById('evReminderSelect').value;
         const reminders = remVal !== '' ? [{ minutesBefore: Number(remVal) }] : [];
 
+        const scopeVal = document.getElementById('evScope').value;
+        const wsVal = document.getElementById('evWorkspace').value || null;
+        const deptVal = document.getElementById('evDepartment').value || null;
+
+        if (scopeVal === 'workspace' && !wsVal) {
+            errBox.textContent = 'Please select a workspace for this workspace event.';
+            errBox.classList.remove('hidden');
+            return;
+        }
+        if (scopeVal === 'department' && !deptVal) {
+            errBox.textContent = 'Please select a department for this department event.';
+            errBox.classList.remove('hidden');
+            return;
+        }
+
         const payload = {
             title: document.getElementById('evTitle').value.trim(),
             description: document.getElementById('evDesc').value.trim(),
@@ -119,10 +155,10 @@ export function initEventDrawer(onRefreshCalendar) {
             allDay,
             allDayStartDate: allDay && startVal ? startVal.slice(0, 10) : null,
             allDayEndDate: allDay && endVal ? endVal.slice(0, 10) : null,
-            scope: document.getElementById('evScope').value,
+            scope: scopeVal,
             visibility: document.getElementById('evVisibility').value,
-            workspaceId: document.getElementById('evWorkspace').value || null,
-            departmentId: document.getElementById('evDepartment').value || null,
+            workspaceId: wsVal,
+            departmentId: deptVal,
             attendeeIds: Array.from(selectedAttendees),
             location: document.getElementById('evLocation').value.trim(),
             meetingLink: document.getElementById('evMeetingLink').value.trim(),
@@ -201,6 +237,7 @@ export function closeDrawer() {
 }
 
 export function openCreateEventDrawer({ start = null, end = null, allDay = false, prefill = null, editId = null } = {}) {
+    if (!isAdmin()) return;
     const backdrop = document.getElementById('eventDrawerBackdrop');
     const viewPanel = document.getElementById('eventViewMode');
     const form = document.getElementById('eventForm');
@@ -235,7 +272,11 @@ export function openCreateEventDrawer({ start = null, end = null, allDay = false
     document.getElementById('evDesc').value = prefill?.description || '';
     document.getElementById('evLocation').value = prefill?.location || '';
     document.getElementById('evMeetingLink').value = prefill?.meetingLink || '';
-    document.getElementById('evScope').value = prefill?.scope || 'personal';
+    const activeScope = calendarState.filters?.scope;
+    const defaultScope = (!prefill && !editId && ['workspace', 'department', 'organization'].includes(activeScope))
+        ? activeScope
+        : 'personal';
+    document.getElementById('evScope').value = prefill?.scope || defaultScope;
     document.getElementById('evVisibility').value = prefill?.visibility || 'workspace';
 
     // Scope dropdown permissions
@@ -249,9 +290,14 @@ export function openCreateEventDrawer({ start = null, end = null, allDay = false
 
     if (prefill?.workspace?._id || prefill?.workspace) {
         document.getElementById('evWorkspace').value = prefill.workspace._id || prefill.workspace;
+    } else if (!prefill && !editId && defaultScope === 'workspace' && calendarState.filters?.workspaceId && calendarState.filters.workspaceId !== 'ALL') {
+        document.getElementById('evWorkspace').value = calendarState.filters.workspaceId;
     }
+
     if (prefill?.department?._id || prefill?.department) {
         document.getElementById('evDepartment').value = prefill.department._id || prefill.department;
+    } else if (!prefill && !editId && defaultScope === 'department' && calendarState.filters?.departmentId && calendarState.filters.departmentId !== 'ALL') {
+        document.getElementById('evDepartment').value = calendarState.filters.departmentId;
     }
 
     for (const att of (prefill?.attendees || [])) {
@@ -346,9 +392,11 @@ export function openEventDetailDrawer(rawEvent) {
         });
     }
 
-    // Organizer / Admin controls
-    document.getElementById('evOrganizerActions').classList.toggle('hidden', !rawEvent.canEdit);
-    document.getElementById('evCancelSingleBtn').classList.toggle('hidden', !rawEvent.isRecurringInstance);
+    // Organizer / Admin controls (Admin only)
+    const canModify = isAdmin() && Boolean(rawEvent.canEdit);
+    const orgActions = document.getElementById('evOrganizerActions');
+    orgActions.classList.toggle('hidden', !canModify);
+    document.getElementById('evCancelSingleBtn').classList.toggle('hidden', !(canModify && rawEvent.isRecurringInstance));
 
     backdrop.classList.remove('hidden');
 }

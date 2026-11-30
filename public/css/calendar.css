@@ -1,12 +1,12 @@
 /* ==========================================================================
-   Nexus Calendar & Smart Scheduling Styles (Google Calendar + Linear layout)
+   Nexus Calendar & Smart Scheduling Styles (Google Calendar + Linear aesthetic)
    ========================================================================== */
 
 @media (min-width: 901px) {
   .nx-main.nx-cal-page {
     height: 100dvh;
     max-width: none;
-    padding: 14px 20px 16px;
+    padding: 16px 24px 16px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -15,15 +15,15 @@
 
 @media (max-width: 900px) {
   .nx-main.nx-cal-page {
-    padding: 12px 14px 20px;
+    padding: 12px 16px 20px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
 }
 
 .nx-cal-page > * + * {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .nx-calendar-shell {
@@ -31,8 +31,8 @@
   min-height: 0;
   min-width: 0;
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 16px;
   align-items: stretch;
 }
 .nx-calendar-shell.sidebar-collapsed {
@@ -51,17 +51,20 @@
   }
   .nx-calendar-shell.mobile-aside-open .nx-cal-aside {
     display: flex;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px;
   }
 }
 
+/* Secondary Sidebar: borderless, transparent over #f6f6fb ground */
 .nx-cal-aside {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 12px;
+  background: transparent;
+  padding: 4px 4px 12px 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -69,9 +72,9 @@
 
 .nx-cal-main {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e8ecf2;
   border-radius: 10px;
-  padding: 8px 10px;
+  padding: 6px 8px;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -90,11 +93,105 @@
   }
 }
 
-/* Toolbar Controls (34–36px compact height) */
+/* Toolbar & Ghost Controls (34–36px height) */
 .nx-cal-ctrl {
   height: 34px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 13px;
+}
+
+.nx-cal-ghost {
+  height: 34px;
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.nx-cal-ghost:hover {
+  background: rgba(20, 18, 61, 0.055);
+  color: #14123d;
+}
+
+.nx-cal-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: #475569;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.nx-cal-icon-btn:hover {
+  background: rgba(20, 18, 61, 0.055);
+  color: #14123d;
+}
+
+/* Expandable Search Control (placed directly beside Filter) */
+.nx-cal-search-wrap {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.nx-cal-search-wrap.is-open {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  padding-right: 8px;
+}
+.nx-cal-search-wrap .nx-cal-icon-btn {
+  flex: none;
+}
+.nx-cal-search-wrap.is-open .nx-cal-icon-btn:hover {
+  background: transparent;
+}
+.nx-cal-search-input {
+  display: none;
+  width: 176px;
+  padding: 0 0 0 2px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1.25;
+  color: #14123d;
+}
+.nx-cal-search-wrap.is-open .nx-cal-search-input {
+  display: block;
+}
+
+/* Responsive View Switcher (avoids app-shell .hidden !important override) */
+.nx-cal-view-segmented {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: rgba(226, 232, 240, 0.65);
+  padding: 2px;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.nx-cal-view-select {
+  display: none;
+}
+@media (max-width: 639px) {
+  .nx-cal-view-segmented {
+    display: none;
+  }
+  .nx-cal-view-select {
+    display: inline-flex;
+  }
 }
 
 .nx-cal-popover {
@@ -102,18 +199,23 @@
   right: 0;
   top: calc(100% + 6px);
   z-index: 45;
-  width: 276px;
+  width: 280px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 12px;
   box-shadow: 0 12px 28px -6px rgba(20, 18, 61, 0.14);
 }
+.nx-cal-datepicker-popover {
+  left: 0;
+  right: auto;
+  width: 256px;
+}
 
 /* FullCalendar Theme Overrides */
 .fc {
   --fc-border-color: #eef2f6;
-  --fc-today-bg-color: rgba(59, 47, 217, 0.04);
+  --fc-today-bg-color: rgba(59, 47, 217, 0.035);
   --fc-now-indicator-color: #3b2fd9;
   --fc-page-bg-color: #ffffff;
   --fc-neutral-bg-color: #f8fafc;
@@ -123,27 +225,42 @@
 }
 
 .fc .fc-col-header-cell-cushion {
-  padding: 6px 4px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  padding: 7px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
   color: #64748b;
   text-decoration: none;
 }
 
+.fc .fc-day-sat,
+.fc .fc-day-sun {
+  background: rgba(248, 250, 252, 0.55);
+}
+
+.fc .fc-day-other .fc-daygrid-day-number {
+  color: #94a3b8;
+  opacity: 0.75;
+}
+
 .fc .fc-daygrid-day-frame {
+  min-height: 100%;
   transition: background-color 120ms ease;
 }
 .fc .fc-daygrid-day:hover .fc-daygrid-day-frame {
-  background: rgba(59, 47, 217, 0.025);
+  background: rgba(59, 47, 217, 0.02);
+}
+
+.fc .fc-daygrid-event-dot {
+  display: none;
 }
 
 .fc .fc-daygrid-day-number {
-  font-size: 0.73rem;
+  font-size: 12.5px;
   font-weight: 500;
-  color: #475569;
-  padding: 4px 7px;
+  color: #334155;
+  padding: 5px 8px;
   text-decoration: none;
 }
 
@@ -151,56 +268,72 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin: 3px;
+  width: 24px;
+  height: 24px;
+  margin: 4px;
   border-radius: 9999px;
   background: #3b2fd9;
   color: #ffffff;
   font-weight: 600;
 }
 
+/* Google Calendar-inspired Event Cards (no full-card outline; 3px left accent) */
 .fc .fc-event {
-  border-radius: 5px;
-  padding: 1px 5px;
-  font-size: 0.72rem;
+  border: 0 !important;
+  border-left: 3px solid var(--nx-ev-accent, #3b2fd9) !important;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12.5px;
   font-weight: 500;
+  line-height: 1.3;
   cursor: pointer;
-  transition: filter 150ms ease;
+  transition: filter 150ms ease, background-color 150ms ease;
 }
 .fc .fc-event:hover {
   filter: brightness(0.95);
+}
+.fc .fc-event-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fc .fc-list-event:hover td {
   background: #f8fafc;
 }
 
-/* Mini Calendar */
+/* Mini Calendar (circular dates) */
 .nx-mini-cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 1px;
+  gap: 2px;
   text-align: center;
 }
 .nx-mini-day {
-  height: 24px;
-  border-radius: 5px;
-  font-size: 11px;
+  width: 26px;
+  height: 26px;
+  margin: 0 auto;
+  border-radius: 9999px;
+  font-size: 11.5px;
   color: #334155;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 .nx-mini-day:hover {
-  background: #f1f0fe;
+  background: rgba(59, 47, 217, 0.08);
   color: #3b2fd9;
 }
 .nx-mini-day.is-today {
   background: #3b2fd9;
   color: #ffffff;
+  font-weight: 600;
+}
+.nx-mini-day.is-selected:not(.is-today) {
+  background: #e4e2fd;
+  color: #2f25b8;
   font-weight: 600;
 }
 
@@ -230,7 +363,9 @@
 @media (prefers-reduced-motion: reduce) {
   .fc .fc-event,
   .nx-mini-day,
-  .fc .fc-daygrid-day-frame {
+  .fc .fc-daygrid-day-frame,
+  .nx-cal-search-wrap,
+  .nx-cal-search-input {
     transition: none !important;
   }
 }

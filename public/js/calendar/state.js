@@ -6,6 +6,9 @@ export const CATEGORY_STYLES = {
     'Milestone': { bg: '#ede9fe', border: '#8b5cf6', text: '#4c1d95', icon: 'flag' },
     'Sprint': { bg: '#e0f2fe', border: '#0284c7', text: '#0c4a6e', icon: 'zap' },
     'Review': { bg: '#fae8ff', border: '#d946ef', text: '#701a75', icon: 'eye' },
+    'Training': { bg: '#ccfbf1', border: '#14b8a6', text: '#134e4a', icon: 'book-open' },
+    'Holiday': { bg: '#ffe4e6', border: '#f43f5e', text: '#881337', icon: 'sun' },
+    'Team Event': { bg: '#e0e7ff', border: '#4f46e5', text: '#1e1b4b', icon: 'sparkles' },
     'Personal Event': { bg: '#ecfdf5', border: '#10b981', text: '#065f46', icon: 'user' },
     'Organization Event': { bg: '#e4e2fd', border: '#3b2fd9', text: '#14123d', icon: 'building-2' },
     'Workspace Event': { bg: '#f1f5f9', border: '#64748b', text: '#1e293b', icon: 'folder' }
