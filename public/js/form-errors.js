@@ -223,7 +223,7 @@ function showSuccessToast(message) {
     toast.id = 'nxSuccessToast';
     toast.setAttribute('role', 'status');
     toast.className = 'fixed top-5 right-5 z-50 flex items-center gap-2.5 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-xl shadow-emerald-950/20 transition-all duration-300';
-    toast.innerHTML = '<i class="bi bi-check-circle-fill text-base"></i><span>' + message + '</span>';
+    toast.innerHTML = '<span class="material-symbols-rounded ms-fill text-base">check_circle</span><span>' + message + '</span>';
     document.body.appendChild(toast);
 
     setTimeout(() => {

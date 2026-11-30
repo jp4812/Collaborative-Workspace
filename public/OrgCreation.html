@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Space+Grotesk:wght@500..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 
     <style type="text/tailwindcss">
@@ -93,7 +93,9 @@
 
         .nx-error { margin-top:.375rem; font-size:.75rem; font-weight:500; color:#dc2626; display:flex; gap:.35rem; align-items:center; }
         .nx-error.hidden, .nx-error:empty { display:none !important; }
-        .nx-error:not(:empty)::before { content:"\f33a"; font-family:"bootstrap-icons"; }
+        .material-symbols-rounded { font-family: "Material Symbols Rounded"; font-weight: normal; font-style: normal; font-size: 1.15em; line-height: 1; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; user-select: none; font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24; }
+        .material-symbols-rounded.ms-fill { font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24; }
+        .nx-error:not(:empty)::before { content:"error"; font-family:"Material Symbols Rounded"; font-size:14px; line-height:1; font-variation-settings:"FILL" 1, "wght" 400, "GRAD" 0, "opsz" 20; }
         .nx-error:empty::before { content:none !important; display:none !important; }
         .nx-input.is-invalid { border-color:#f87171 !important; }
         .nx-input.is-invalid:focus { border-color:#ef4444 !important; box-shadow:0 0 0 4px rgba(239,68,68,.15) !important; }
@@ -171,7 +173,7 @@
 
                 <!-- Top bar -->
                 <div class="mb-6 flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <a href="/index.html" class="inline-flex items-center gap-2 font-semibold text-slate-500 transition hover:text-brand"><i class="bi bi-arrow-left"></i> Back to home</a>
+                    <a href="/index.html" class="inline-flex items-center gap-2 font-semibold text-slate-500 transition hover:text-brand"><span class="material-symbols-rounded">arrow_back</span> Back to home</a>
                     <p class="text-slate-500">Already registered? <a href="/signin.html" class="font-semibold text-brand hover:underline">Sign in</a></p>
                 </div>
 
@@ -199,10 +201,10 @@
 
                     <!-- Alerts -->
                     <div id="error_alert" role="alert" class="mb-6 hidden rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                        <div class="flex items-start gap-2 font-medium"><i class="bi bi-exclamation-triangle-fill mt-0.5"></i><span id="error_message">Registration error</span></div>
+                        <div class="flex items-start gap-2 font-medium"><span class="material-symbols-rounded ms-fill mt-0.5">warning</span><span id="error_message">Registration error</span></div>
                     </div>
                     <div id="success_alert" role="status" class="mb-6 hidden rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                        <div class="flex items-start gap-2 font-medium"><i class="bi bi-check-circle-fill mt-0.5 text-emerald-600"></i><span id="success_message">Organization registered successfully!</span></div>
+                        <div class="flex items-start gap-2 font-medium"><span class="material-symbols-rounded ms-fill mt-0.5 text-emerald-600">check_circle</span><span id="success_message">Organization registered successfully!</span></div>
                     </div>
 
                     <form id="org_registration_form" novalidate>
@@ -262,7 +264,7 @@
                                     <label for="admin_password" class="nx-label">Password <span class="text-rose-500">*</span></label>
                                     <div class="relative">
                                         <input type="password" id="admin_password" name="admin_password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" class="nx-input pr-11" aria-describedby="admin_password_err" aria-invalid="false">
-                                        <button type="button" id="togglePw" aria-label="Show passwords" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-500 outline-none transition hover:text-brand focus-visible:ring-4 focus-visible:ring-brand/15"><i class="bi bi-eye text-lg"></i></button>
+                                        <button type="button" id="togglePw" aria-label="Show passwords" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-500 outline-none transition hover:text-brand focus-visible:ring-4 focus-visible:ring-brand/15"><span class="material-symbols-rounded text-lg">visibility</span></button>
                                     </div>
                                     <p id="admin_password_err" class="nx-error hidden" role="alert"></p>
                                     <div class="mt-2 flex gap-1" aria-hidden="true">
@@ -301,7 +303,7 @@
                                     <dl id="reviewAdmin" class="divide-y divide-slate-100 text-sm"></dl>
                                 </section>
                                 <p class="rounded-xl border border-slate-200/80 bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">
-                                    <i class="bi bi-info-circle-fill mr-1 text-brand"></i>
+                                    <span class="material-symbols-rounded ms-fill mr-1 text-brand">info</span>
                                     You will be the root administrator. You can create workspaces, invite team members and manage access once you sign in.
                                 </p>
                             </div>
@@ -309,9 +311,9 @@
 
                         <!-- ===== ACTIONS ===== -->
                         <div class="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <button type="button" id="backBtn" class="nx-btn invisible border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 focus-visible:ring-brand/20"><i class="bi bi-arrow-left"></i> Back</button>
-                            <button type="button" id="nextBtn" class="nx-btn bg-brand text-white shadow-lg shadow-brand/25 hover:-translate-y-0.5 hover:bg-brand-hover focus-visible:ring-brand/30">Continue <i class="bi bi-arrow-right"></i></button>
-                            <button type="submit" id="submit_button" class="nx-btn hidden bg-brand text-white shadow-lg shadow-brand/25 hover:-translate-y-0.5 hover:bg-brand-hover focus-visible:ring-brand/30"><span>Register Organization</span> <i class="bi bi-check2-circle text-lg"></i></button>
+                            <button type="button" id="backBtn" class="nx-btn invisible border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 focus-visible:ring-brand/20"><span class="material-symbols-rounded">arrow_back</span> Back</button>
+                            <button type="button" id="nextBtn" class="nx-btn bg-brand text-white shadow-lg shadow-brand/25 hover:-translate-y-0.5 hover:bg-brand-hover focus-visible:ring-brand/30">Continue <span class="material-symbols-rounded">arrow_forward</span></button>
+                            <button type="submit" id="submit_button" class="nx-btn hidden bg-brand text-white shadow-lg shadow-brand/25 hover:-translate-y-0.5 hover:bg-brand-hover focus-visible:ring-brand/30"><span>Register Organization</span> <span class="material-symbols-rounded text-lg">check_circle</span></button>
                         </div>
                     </form>
                 </div>
@@ -401,7 +403,7 @@
                     li.classList.toggle('is-done', i < n);
                     if (i < n) {
                         dot.className = 'side-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint text-ink text-xs font-bold';
-                        dot.innerHTML = '<i class="bi bi-check-lg"></i>';
+                        dot.innerHTML = '<span class="material-symbols-rounded">check</span>';
                         title.className = 'side-title font-display text-sm font-semibold leading-tight text-white';
                     } else if (i === n) {
                         dot.className = 'side-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-brand text-xs font-bold shadow-md';
@@ -477,7 +479,7 @@
             $('togglePw').addEventListener('click', () => {
                 const show = pwInput.type === 'password';
                 pwInput.type = confirmInput.type = show ? 'text' : 'password';
-                $('togglePw').firstElementChild.className = show ? 'bi bi-eye-slash text-lg' : 'bi bi-eye text-lg';
+                $('togglePw').firstElementChild.textContent = show ? 'visibility_off' : 'visibility';
                 $('togglePw').setAttribute('aria-label', show ? 'Hide passwords' : 'Show passwords');
             });
 
@@ -615,7 +617,7 @@
                     successAlert.classList.remove('hidden');
                     successMessage.textContent = 'Organization and administrator account registered! Redirecting to sign in...';
                     successAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    submitBtn.innerHTML = '<i class="bi bi-check2-circle"></i> <span>Registered</span>';
+                    submitBtn.innerHTML = '<span class="material-symbols-rounded">check_circle</span> <span>Registered</span>';
                     setTimeout(() => { window.location.href = '/signin.html'; }, 1800);
 
                 } catch (err) {
@@ -626,7 +628,7 @@
                     if (!succeeded) {
                         submitBtn.disabled = false;
                         backBtn.disabled = false;
-                        submitBtn.innerHTML = '<span>Register Organization</span> <i class="bi bi-check2-circle text-lg"></i>';
+                        submitBtn.innerHTML = '<span>Register Organization</span> <span class="material-symbols-rounded text-lg">check_circle</span>';
                     }
                 }
             });

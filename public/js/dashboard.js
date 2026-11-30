@@ -117,7 +117,7 @@ async function fetchWorkspaces(preferredWorkspaceId = activeWorkspaceId) {
             item.setAttribute('aria-label', ws.name);
             item.dataset.workspaceId = ws._id;
             item.dataset.sidebarClose = '';
-            item.innerHTML = '<i class="bi bi-folder2" aria-hidden="true"></i><span></span>';
+            item.innerHTML = '<span aria-hidden="true" class="material-symbols-rounded">folder</span><span></span>';
             item.lastElementChild.textContent = ws.name;
             item.addEventListener('click', () => {
                 selectWorkspace(ws);
@@ -318,8 +318,9 @@ function makeActions(task, includeAdminActions) {
         button.type = 'button';
         button.title = name;
         button.setAttribute('aria-label', `${name}: ${task.title}`);
-        const glyph = document.createElement('i');
-        glyph.className = `bi bi-${icon}`;
+        const glyph = document.createElement('span');
+        glyph.className = 'material-symbols-rounded text-base';
+        glyph.textContent = icon;
         glyph.setAttribute('aria-hidden', 'true');
         button.append(glyph);
         button.addEventListener('click', action);
@@ -327,10 +328,10 @@ function makeActions(task, includeAdminActions) {
         actions.append(button);
         return button;
     };
-    add('arrow-left-right', 'Move task', event => openMoveModal(task._id, event));
+    add('swap_horiz', 'Move task', event => openMoveModal(task._id, event));
     if (isAdmin && includeAdminActions) {
-        add('pencil', 'Edit task', () => openEditModal(task._id));
-        add('trash', 'Delete task', () => deleteTask(task._id)).classList.add('nx-delete');
+        add('edit', 'Edit task', () => openEditModal(task._id));
+        add('delete', 'Delete task', () => deleteTask(task._id)).classList.add('nx-delete');
     }
     return actions;
 }
@@ -561,11 +562,11 @@ window.openMoveModal = function (taskId, ev) {
         if (isCurrent) {
             btn.classList.add('is-current');
             btn.disabled = true;
-            if (badge) badge.innerHTML = `<i class="bi bi-check2 text-xs mr-1 text-green-600 font-bold"></i> Current`;
+            if (badge) badge.innerHTML = `<span class="material-symbols-rounded text-xs mr-1 text-green-600 font-bold">check</span> Current`;
         } else {
             btn.classList.remove('is-current');
             btn.disabled = false;
-            if (badge) badge.innerHTML = `<i class="bi bi-chevron-right text-xs"></i>`;
+            if (badge) badge.innerHTML = `<span class="material-symbols-rounded text-xs">chevron_right</span>`;
         }
     });
 

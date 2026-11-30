@@ -42,7 +42,7 @@
     color: #e4e2fd; background: transparent; font-size: .875rem; font-weight: 600;
 }
 button.nx-nav-link { cursor: pointer; }
-.nx-nav-link i { flex: none; width: 17px; text-align: center; }
+.nx-nav-link i, .nx-nav-link .material-symbols-rounded { flex: none; width: 18px; text-align: center; font-size: 18px; }
 .nx-nav-link span, .nx-account-text strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx-nav-link[aria-current] { color: white; background: #3b327b; }
 .nx-nav-note { padding: 6px; font-size: .8125rem; color: #e4e2fd; }

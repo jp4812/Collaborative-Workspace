@@ -435,7 +435,7 @@ function updateFilterChipsUI() {
         rm.type = 'button';
         rm.className = 'text-slate-400 hover:text-ink';
         rm.setAttribute('aria-label', `Remove ${c.label}`);
-        rm.innerHTML = '<i class="bi bi-x"></i>';
+        rm.innerHTML = '<span class="material-symbols-rounded">close</span>';
         rm.addEventListener('click', () => {
             c.clear();
             membersPage = 1;
@@ -598,7 +598,7 @@ function renderMembersTable(container, members) {
         trigger.type = 'button';
         trigger.className = 'rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-ink';
         trigger.setAttribute('aria-label', `Actions for ${m.name}`);
-        trigger.innerHTML = '<i class="bi bi-three-dots"></i>';
+        trigger.innerHTML = '<span class="material-symbols-rounded">more_horiz</span>';
 
         const dropdown = document.createElement('div');
         dropdown.className = 'nx-action-dropdown hidden';
@@ -607,7 +607,7 @@ function renderMembersTable(container, members) {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = `nx-action-item${isDanger ? ' danger' : ''}`;
-            btn.innerHTML = `<i class="bi ${icon}"></i>`;
+            btn.innerHTML = `<span class="material-symbols-rounded text-sm">${icon}</span>`;
             const sp = document.createElement('span');
             sp.textContent = label;
             btn.appendChild(sp);
@@ -619,14 +619,14 @@ function renderMembersTable(container, members) {
             dropdown.appendChild(btn);
         };
 
-        addItem('View Profile', 'bi-person-vcard', () => openProfileDrawer(m._id, false));
+        addItem('View Profile', 'contact_page', () => openProfileDrawer(m._id, false));
         if (m._id === currentUserId) {
-            addItem('Edit My Profile', 'bi-sliders', () => openProfileDrawer(m._id, true));
+            addItem('Edit My Profile', 'tune', () => openProfileDrawer(m._id, true));
         }
         if (isAdmin) {
-            addItem('Manage Employee', 'bi-pencil-square', () => openProfileDrawer(m._id, true));
+            addItem('Manage Employee', 'edit_square', () => openProfileDrawer(m._id, true));
             if (m._id !== currentUserId) {
-                addItem('Deactivate / Remove', 'bi-person-x', () => handleDeactivateOrRemove(m), true);
+                addItem('Deactivate / Remove', 'person_off', () => handleDeactivateOrRemove(m), true);
             }
         }
 
@@ -735,13 +735,13 @@ async function openProfileDrawer(memberId, startInEditMode = false) {
             if (isSelf || isAdmin) {
                 editBtn.classList.remove('hidden');
                 editBtn.innerHTML = currentDrawerEditMode
-                    ? '<i class="bi bi-arrow-left text-[11px]"></i> <span>Back</span>'
-                    : '<i class="bi bi-pencil text-[11px]"></i> <span>Edit</span>';
+                    ? '<span class="material-symbols-rounded text-[11px]">arrow_back</span> <span>Back</span>'
+                    : '<span class="material-symbols-rounded text-[11px]">edit</span> <span>Edit</span>';
                 editBtn.onclick = () => {
                     currentDrawerEditMode = !currentDrawerEditMode;
                     editBtn.innerHTML = currentDrawerEditMode
-                        ? '<i class="bi bi-arrow-left text-[11px]"></i> <span>Back</span>'
-                        : '<i class="bi bi-pencil text-[11px]"></i> <span>Edit</span>';
+                        ? '<span class="material-symbols-rounded text-[11px]">arrow_back</span> <span>Back</span>'
+                        : '<span class="material-symbols-rounded text-[11px]">edit</span> <span>Edit</span>';
                     renderDrawerContent(currentDrawerData, isSelf, currentDrawerEditMode);
                 };
             } else {
@@ -873,13 +873,14 @@ function renderDrawerOverviewTab(body, data, m) {
             link.className = 'flex items-center justify-between gap-2 py-2 text-[13px] text-slate-700 hover:text-primary transition duration-150';
             const left = document.createElement('span');
             left.className = 'inline-flex items-center gap-2 min-w-0';
-            left.innerHTML = '<i class="bi bi-folder2 text-slate-400 text-xs shrink-0"></i>';
+            left.innerHTML = '<span class="material-symbols-rounded text-slate-400 text-xs shrink-0">folder</span>';
             const nameSpan = document.createElement('span');
             nameSpan.className = 'truncate';
             nameSpan.textContent = w.name;
             left.appendChild(nameSpan);
             const arrow = document.createElement('i');
-            arrow.className = 'bi bi-arrow-up-right text-[11px] text-slate-400 shrink-0';
+            arrow.className = 'material-symbols-rounded text-[13px] text-slate-400 shrink-0';
+            arrow.textContent = 'arrow_outward';
             link.append(left, arrow);
             li.appendChild(link);
             wsList.appendChild(li);
@@ -1024,8 +1025,9 @@ function renderDrawerActivityTab(body, data) {
             li.className = 'py-2.5 flex items-start justify-between gap-3';
             const left = document.createElement('div');
             left.className = 'flex items-start gap-2.5 min-w-0';
-            const icon = document.createElement('i');
-            icon.className = 'bi bi-dot text-indigo-500 text-base leading-none mt-0.5 shrink-0';
+            const icon = document.createElement('span');
+            icon.className = 'material-symbols-rounded ms-fill text-indigo-500 text-[8px] leading-none mt-1.5 shrink-0';
+            icon.textContent = 'fiber_manual_record';
             const s = document.createElement('span');
             s.className = 'text-[13px] text-slate-700 leading-snug';
             s.textContent = a.summary;
@@ -1305,7 +1307,7 @@ function renderDesignationsList() {
             const del = document.createElement('button');
             del.type = 'button';
             del.className = 'text-slate-400 hover:text-red-600';
-            del.innerHTML = '<i class="bi bi-trash"></i>';
+            del.innerHTML = '<span class="material-symbols-rounded">delete</span>';
             del.addEventListener('click', async () => {
                 await apiFetch(`/api/departments/designations/${d._id}`, { method: 'DELETE' });
                 await loadReferenceData();
@@ -1342,7 +1344,9 @@ async function loadDepartments() {
             const iconBox = document.createElement('span');
             iconBox.className = 'h-9 w-9 rounded-lg flex items-center justify-center text-white text-sm shrink-0';
             iconBox.style.backgroundColor = dept.color || '#3b2fd9';
-            iconBox.innerHTML = `<i class="bi ${dept.icon || 'bi-diagram-3'}"></i>`;
+            const deptIcons = { 'bi-code-slash': 'code', 'bi-palette': 'palette', 'bi-megaphone': 'campaign', 'bi-gear': 'settings', 'bi-people': 'group', 'bi-diagram-3': 'account_tree' };
+            const iconName = deptIcons[dept.icon] || dept.icon || 'account_tree';
+            iconBox.innerHTML = `<span class="material-symbols-rounded text-base">${iconName}</span>`;
             const titleWrap = document.createElement('div');
             const nameEl = document.createElement('h3');
             nameEl.className = 'font-semibold text-sm text-ink';
@@ -1450,7 +1454,7 @@ async function openDepartmentDetail(deptId) {
                 const rm = document.createElement('button');
                 rm.type = 'button';
                 rm.className = 'text-slate-400 hover:text-red-600';
-                rm.innerHTML = '<i class="bi bi-x-lg"></i>';
+                rm.innerHTML = '<span class="material-symbols-rounded">close</span>';
                 rm.addEventListener('click', async () => {
                     await apiFetch(`/api/departments/${deptId}/members`, {
                         method: 'POST',
@@ -1513,7 +1517,7 @@ async function loadHierarchy() {
         orgHeader.className = 'rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 flex items-center justify-between';
         orgHeader.innerHTML = `
             <div class="flex items-center gap-2.5">
-                <i class="bi bi-building text-indigo-700 text-lg"></i>
+                <span class="material-symbols-rounded text-indigo-700 text-lg">apartment</span>
                 <div>
                     <strong class="text-sm text-ink">${data.organization?.orgName || 'Organization'}</strong>
                     <span class="block text-[11px] text-slate-500">Root Organization Structure</span>
@@ -1958,7 +1962,7 @@ async function loadAnnouncements() {
             const badges = document.createElement('div');
             badges.className = 'flex flex-wrap items-center gap-1.5 mb-1';
             if (a.pinned) {
-                badges.innerHTML += '<span class="rounded bg-indigo-100 text-indigo-700 px-1.5 py-0.5 text-[10px] font-semibold"><i class="bi bi-pin-angle-fill"></i> Pinned</span>';
+                badges.innerHTML += '<span class="rounded bg-indigo-100 text-indigo-700 px-1.5 py-0.5 text-[10px] font-semibold"><span class="material-symbols-rounded ms-fill">push_pin</span> Pinned</span>';
             }
             const prioColor = a.priority === 'Urgent' ? 'bg-rose-100 text-rose-700' : (a.priority === 'Important' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600');
             badges.innerHTML += `<span class="rounded px-1.5 py-0.5 text-[10px] font-semibold ${prioColor}">${a.priority}</span>`;
@@ -1991,7 +1995,7 @@ async function loadAnnouncements() {
             const ackWrap = document.createElement('div');
             ackWrap.className = 'flex items-center gap-2';
             if (a.acknowledgedByMe) {
-                ackWrap.innerHTML = `<span class="text-emerald-600 font-semibold"><i class="bi bi-check-circle-fill"></i> Acknowledged (${a.acknowledgmentCount})</span>`;
+                ackWrap.innerHTML = `<span class="text-emerald-600 font-semibold"><span class="material-symbols-rounded ms-fill">check_circle</span> Acknowledged (${a.acknowledgmentCount})</span>`;
             } else {
                 const ackBtn = document.createElement('button');
                 ackBtn.type = 'button';

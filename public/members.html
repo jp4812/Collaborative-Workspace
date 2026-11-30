@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Space+Grotesk:wght@500..700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0">
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/app-shell.css">
     <style type="text/tailwindcss">
@@ -55,26 +55,26 @@
     <header class="nx-mobile-top">
         <a href="/dashboard.html" class="nx-brand"><img src="/images/nexus-logo.png" height="32" width="32" alt="">Nexus</a>
         <span>Team</span>
-        <button type="button" id="mobileMenuBtn" class="nx-icon" aria-label="Open navigation" aria-expanded="false" aria-controls="appSidebar"><i class="bi bi-list" aria-hidden="true"></i></button>
+        <button type="button" id="mobileMenuBtn" class="nx-icon" aria-label="Open navigation" aria-expanded="false" aria-controls="appSidebar"><span aria-hidden="true" class="material-symbols-rounded">menu</span></button>
     </header>
     <button type="button" id="sidebarScrim" class="nx-sidebar-scrim" aria-label="Close navigation" tabindex="-1" hidden></button>
 
     <aside id="appSidebar" class="nx-sidebar" aria-label="Workspace navigation">
         <div class="nx-sidebar-top">
             <a href="/dashboard.html" class="nx-brand" title="Nexus overview"><img src="/images/nexus-logo.png" height="34" width="34" alt=""><span>Nexus</span></a>
-            <button type="button" id="collapseSidebar" class="nx-nav-icon" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="sidebarNavigation" title="Collapse sidebar"><i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i></button>
+            <button type="button" id="collapseSidebar" class="nx-nav-icon" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="sidebarNavigation" title="Collapse sidebar"><span aria-hidden="true" class="material-symbols-rounded">dock_to_right</span></button>
         </div>
         <p id="sidebarOrganization" class="nx-org" hidden></p>
         <nav id="sidebarNavigation" aria-label="Application">
             <div class="nx-nav-group">
                 <p class="nx-group-heading">General</p>
-                <a class="nx-nav-link" href="/dashboard.html" title="Overview"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Overview</span></a>
+                <a class="nx-nav-link" href="/dashboard.html" title="Overview"><span aria-hidden="true" class="material-symbols-rounded">grid_view</span><span>Overview</span></a>
             </div>
-            <a class="nx-nav-link" href="/dashboard.html#workspace" title="Workspaces"><i class="bi bi-kanban" aria-hidden="true"></i><span>Workspaces</span></a>
+            <a class="nx-nav-link" href="/dashboard.html#workspace" title="Workspaces"><span aria-hidden="true" class="material-symbols-rounded">view_kanban</span><span>Workspaces</span></a>
             <div class="nx-nav-group">
                 <p class="nx-group-heading">Team</p>
-                <a class="nx-nav-link" href="/members.html" aria-current="page" title="Team"><i class="bi bi-people" aria-hidden="true"></i><span>Team Directory</span></a>
-                <a id="navAnalyticsLink" class="nx-nav-link hidden" href="/analytics.html" title="Analytics"><i class="bi bi-bar-chart" aria-hidden="true"></i><span>Analytics</span></a>
+                <a class="nx-nav-link" href="/members.html" aria-current="page" title="Team"><span aria-hidden="true" class="material-symbols-rounded">group</span><span>Team Directory</span></a>
+                <a id="navAnalyticsLink" class="nx-nav-link hidden" href="/analytics.html" title="Analytics"><span aria-hidden="true" class="material-symbols-rounded">bar_chart</span><span>Analytics</span></a>
             </div>
         </nav>
         <div class="nx-account">
@@ -82,7 +82,7 @@
                 <span class="nx-account-avatar" id="userInitials" aria-hidden="true"></span>
                 <div class="nx-account-text"><strong id="userName"></strong><span id="userRoleBadge"></span></div>
             </button>
-            <button id="logoutBtn" type="button" class="nx-nav-icon" title="Log out" aria-label="Log out"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></button>
+            <button id="logoutBtn" type="button" class="nx-nav-icon" title="Log out" aria-label="Log out"><span aria-hidden="true" class="material-symbols-rounded">logout</span></button>
         </div>
     </aside>
 
@@ -111,7 +111,7 @@
                 <!-- Admin Invite Button -->
                 <div id="adminActionWrapper" class="hidden">
                     <button type="button" id="openInviteModalBtn" class="btn btn-primary text-xs px-3.5 py-2 inline-flex items-center gap-1.5">
-                        <i class="bi bi-person-plus"></i> Invite Member
+                        <span class="material-symbols-rounded">person_add</span> Invite Member
                     </button>
                 </div>
             </div>
@@ -144,22 +144,22 @@
         <!-- Minimal Linear/Notion-style Navigation Tabs -->
         <div class="nx-hub-tabs" role="tablist" aria-label="Team sections">
             <button type="button" class="nx-hub-tab" role="tab" data-tab="members" aria-selected="true">
-                <i class="bi bi-people text-xs"></i> Members
+                <span class="material-symbols-rounded text-xs">group</span> Members
             </button>
             <button type="button" class="nx-hub-tab" role="tab" data-tab="departments" aria-selected="false">
-                <i class="bi bi-diagram-3 text-xs"></i> Departments
+                <span class="material-symbols-rounded text-xs">account_tree</span> Departments
             </button>
             <button type="button" id="tabBtnWorkload" class="nx-hub-tab hidden" role="tab" data-tab="workload" aria-selected="false">
-                <i class="bi bi-bar-chart-steps text-xs"></i> Workload
+                <span class="material-symbols-rounded text-xs">stacked_bar_chart</span> Workload
             </button>
             <button type="button" id="tabBtnInvitations" class="nx-hub-tab hidden" role="tab" data-tab="invitations" aria-selected="false">
-                <i class="bi bi-envelope text-xs"></i> Invitations
+                <span class="material-symbols-rounded text-xs">mail</span> Invitations
             </button>
             <button type="button" class="nx-hub-tab" role="tab" data-tab="activity" aria-selected="false">
-                <i class="bi bi-clock-history text-xs"></i> Activity
+                <span class="material-symbols-rounded text-xs">history</span> Activity
             </button>
             <button type="button" class="nx-hub-tab" role="tab" data-tab="announcements" aria-selected="false">
-                <i class="bi bi-megaphone text-xs"></i> Announcements
+                <span class="material-symbols-rounded text-xs">campaign</span> Announcements
             </button>
         </div>
 
@@ -169,14 +169,14 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="relative w-full sm:w-[300px]">
-                        <i class="bi bi-search text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <span class="material-symbols-rounded text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2">search</span>
                         <input id="memberSearchInput" type="text" placeholder="Search name, email, role, skill…" class="form-input pl-8 text-xs w-full bg-white">
                     </div>
 
                     <!-- Filter Popover Trigger -->
                     <div class="relative" id="memberFilterPopoverWrap">
                         <button type="button" id="toggleFilterPopoverBtn" aria-expanded="false" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300 transition">
-                            <i class="bi bi-funnel text-xs text-slate-500"></i>
+                            <span class="material-symbols-rounded text-xs text-slate-500">filter_list</span>
                             <span>Filter</span>
                             <span id="activeFilterCount" class="hidden rounded-full bg-indigo-50 px-1.5 py-0.2 text-[10px] font-semibold text-primary">0</span>
                         </button>
@@ -250,10 +250,10 @@
                 </div>
                 <div id="deptAdminBtns" class="hidden flex items-center gap-2">
                     <button type="button" id="openDesignationsModalBtn" class="btn btn-secondary text-xs px-3 py-1.5">
-                        <i class="bi bi-award text-xs"></i> Designations
+                        <span class="material-symbols-rounded text-xs">workspace_premium</span> Designations
                     </button>
                     <button type="button" id="openNewDeptModalBtn" class="btn btn-primary text-xs px-3 py-1.5">
-                        <i class="bi bi-plus-lg text-xs"></i> New Department
+                        <span class="material-symbols-rounded text-xs">add</span> New Department
                     </button>
                 </div>
             </div>
@@ -314,7 +314,7 @@
                     <option value="Revoked">Revoked</option>
                 </select>
                 <button type="button" id="invTabInviteBtn" class="btn btn-primary text-xs px-3 py-1.5">
-                    <i class="bi bi-envelope-plus text-xs"></i> Send Invitation
+                    <span class="material-symbols-rounded text-xs">forward_to_inbox</span> Send Invitation
                 </button>
             </div>
             <div id="invitationsTableContainer" class="overflow-x-auto rounded-lg border border-slate-200/80 bg-white"></div>
@@ -351,7 +351,7 @@
                     <input type="checkbox" id="annUnreadOnly" class="rounded border-slate-300 text-primary"> Unread only
                 </label>
                 <button type="button" id="openNewAnnouncementBtn" class="hidden btn btn-primary text-xs px-3 py-1.5">
-                    <i class="bi bi-megaphone text-xs"></i> New Announcement
+                    <span class="material-symbols-rounded text-xs">campaign</span> New Announcement
                 </button>
             </div>
             <div id="announcementsList" class="divide-y divide-slate-100 rounded-lg border border-slate-200/80 bg-white"></div>
@@ -374,9 +374,9 @@
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                         <button type="button" id="drawerEditToggleBtn" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:text-ink transition duration-150">
-                            <i class="bi bi-pencil text-[11px]"></i> <span>Edit</span>
+                            <span class="material-symbols-rounded text-[11px]">edit</span> <span>Edit</span>
                         </button>
-                        <button type="button" id="closeProfileDrawerBtn" class="btn-close" aria-label="Close profile"><i class="bi bi-x-lg"></i></button>
+                        <button type="button" id="closeProfileDrawerBtn" class="btn-close" aria-label="Close profile"><span class="material-symbols-rounded">close</span></button>
                     </div>
                 </div>
 
@@ -397,7 +397,7 @@
         <div class="modal-box max-w-md w-full space-y-4">
             <div class="modal-header">
                 <h3 id="inviteModalTitle" class="modal-title">Invite Team Member</h3>
-                <button type="button" id="closeInviteModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+                <button type="button" id="closeInviteModalBtn" class="btn-close"><span class="material-symbols-rounded">close</span></button>
             </div>
 
             <div class="inline-flex w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-semibold">
@@ -450,7 +450,7 @@
         <div class="modal-box max-w-md w-full space-y-4">
             <div class="modal-header">
                 <h3 id="deptModalTitle" class="modal-title">New Department</h3>
-                <button type="button" id="closeDeptModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+                <button type="button" id="closeDeptModalBtn" class="btn-close"><span class="material-symbols-rounded">close</span></button>
             </div>
             <form id="deptForm" class="space-y-3">
                 <input type="hidden" id="editDeptId">
@@ -495,7 +495,7 @@
         <div class="modal-box max-w-xl w-full space-y-4">
             <div class="modal-header">
                 <h3 id="deptDetailTitle" class="modal-title">Department Details</h3>
-                <button type="button" id="closeDeptDetailBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+                <button type="button" id="closeDeptDetailBtn" class="btn-close"><span class="material-symbols-rounded">close</span></button>
             </div>
             <div id="deptDetailBody" class="space-y-4 text-xs"></div>
         </div>
@@ -506,7 +506,7 @@
         <div class="modal-box max-w-md w-full space-y-4">
             <div class="modal-header">
                 <h3 id="desigModalTitle" class="modal-title">Organization Designations</h3>
-                <button type="button" id="closeDesignationsModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+                <button type="button" id="closeDesignationsModalBtn" class="btn-close"><span class="material-symbols-rounded">close</span></button>
             </div>
             <form id="addDesigForm" class="flex gap-2">
                 <input type="text" id="newDesigTitle" required placeholder="New designation title…" class="form-input flex-1 text-xs">
@@ -521,7 +521,7 @@
         <div class="modal-box max-w-lg w-full space-y-4">
             <div class="modal-header">
                 <h3 id="annModalTitle" class="modal-title">Publish Announcement</h3>
-                <button type="button" id="closeAnnModalBtn" class="btn-close"><i class="bi bi-x-lg"></i></button>
+                <button type="button" id="closeAnnModalBtn" class="btn-close"><span class="material-symbols-rounded">close</span></button>
             </div>
             <form id="announcementForm" class="space-y-3">
                 <div>

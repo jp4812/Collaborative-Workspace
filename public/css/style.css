@@ -14,6 +14,29 @@ body {
   font-family: var(--font-sans, 'Inter', system-ui, -apple-system, sans-serif);
 }
 
+.material-symbols-rounded {
+  font-family: 'Material Symbols Rounded';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 1.15em;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+.material-symbols-rounded.ms-fill {
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
 h1, h2, h3, h4, h5, h6, .page-heading, .modal-title {
   font-family: var(--font-display, 'Space Grotesk', 'Inter', sans-serif);
 }
@@ -110,8 +133,11 @@ h1, h2, h3, h4, h5, h6, .page-heading, .modal-title {
   display: none !important;
 }
 .nx-error:not(:empty)::before {
-  content: "\f33a";
-  font-family: "bootstrap-icons";
+  content: "error";
+  font-family: "Material Symbols Rounded";
+  font-size: 14px;
+  line-height: 1;
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20;
 }
 .nx-error:empty::before {
   content: none !important;
