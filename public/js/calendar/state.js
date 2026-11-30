@@ -7,12 +7,30 @@ export const CATEGORY_STYLES = {
     'Sprint': { bg: '#e0f2fe', border: '#0284c7', text: '#0c4a6e', icon: 'zap' },
     'Review': { bg: '#fae8ff', border: '#d946ef', text: '#701a75', icon: 'eye' },
     'Training': { bg: '#ccfbf1', border: '#14b8a6', text: '#134e4a', icon: 'book-open' },
-    'Holiday': { bg: '#ffe4e6', border: '#f43f5e', text: '#881337', icon: 'sun' },
+    'Holiday': { bg: '#ecfdf5', border: '#059669', text: '#065f46', icon: 'sun' },
     'Team Event': { bg: '#e0e7ff', border: '#4f46e5', text: '#1e1b4b', icon: 'sparkles' },
     'Personal Event': { bg: '#ecfdf5', border: '#10b981', text: '#065f46', icon: 'user' },
     'Organization Event': { bg: '#e4e2fd', border: '#3b2fd9', text: '#14123d', icon: 'building-2' },
     'Workspace Event': { bg: '#f1f5f9', border: '#64748b', text: '#1e293b', icon: 'folder' }
 };
+
+export function loadHolidayVisibilityPrefs() {
+    const uid = (JSON.parse(localStorage.getItem('user') || '{}').id || JSON.parse(localStorage.getItem('user') || '{}')._id || 'anon').toString();
+    try {
+        const raw = localStorage.getItem(`nx_cal_holiday_prefs_${uid}`);
+        if (raw) {
+            return { public: true, regional: true, company: true, optional: false, ...JSON.parse(raw) };
+        }
+    } catch { /* ignore */ }
+    return { public: true, regional: true, company: true, optional: false };
+}
+
+export function saveHolidayVisibilityPrefs(prefs) {
+    const uid = (calendarState.currentUser.id || calendarState.currentUser._id || 'anon').toString();
+    try {
+        localStorage.setItem(`nx_cal_holiday_prefs_${uid}`, JSON.stringify(prefs));
+    } catch { /* ignore */ }
+}
 
 export const calendarState = {
     calendar: null,
@@ -21,6 +39,8 @@ export const calendarState = {
     departments: [],
     users: [],
     workingHours: null,
+    holidayConfig: null,
+    holidayVisibility: loadHolidayVisibilityPrefs(),
     activeEvents: [],
     filters: {
         scope: 'all',
@@ -40,7 +60,7 @@ export function getUserId() {
 }
 
 export function isAdmin() {
-    return calendarState.currentUser.role === 'Admin';
+    return calendarState.currentUser.role === 'Admin' || calendarState.currentUser.role === 'Super Admin';
 }
 
 export function getLocalTimezone() {

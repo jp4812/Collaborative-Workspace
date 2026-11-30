@@ -97,3 +97,53 @@ export function fetchDueReminders() {
 export function dismissReminder(id) {
     return apiRequest(`/api/calendar/reminders/${id}/dismiss`, { method: 'POST' });
 }
+
+export function fetchHolidayMeta(countryCode = '') {
+    const qs = countryCode ? `?countryCode=${encodeURIComponent(countryCode)}` : '';
+    return apiRequest(`/api/calendar/holidays/meta${qs}`);
+}
+
+export function fetchHolidaySettings() {
+    return apiRequest('/api/calendar/holidays/settings');
+}
+
+export function saveHolidaySettings(payload) {
+    return apiRequest('/api/calendar/holidays/settings', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+    });
+}
+
+export function fetchHolidays(params) {
+    const qs = new URLSearchParams(params);
+    return apiRequest(`/api/calendar/holidays?${qs.toString()}`);
+}
+
+export function createCustomHoliday(payload) {
+    return apiRequest('/api/calendar/holidays', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+    });
+}
+
+export function updateHolidayRecord(id, payload) {
+    return apiRequest(`/api/calendar/holidays/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+    });
+}
+
+export function deleteHolidayRecord(id) {
+    return apiRequest(`/api/calendar/holidays/${id}`, { method: 'DELETE' });
+}
+
+export function saveHolidayOverride(payload) {
+    return apiRequest('/api/calendar/holidays/override', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+    });
+}
+
+export function checkHolidayDate(date) {
+    return apiRequest(`/api/calendar/holidays/check?date=${encodeURIComponent(date)}`);
+}

@@ -3,6 +3,7 @@
 import {
     apiRequest,
     fetchCalendarEvents,
+    fetchHolidays,
     updateCalendarEvent,
     updateTaskDeadline,
     fetchDueReminders,
@@ -19,6 +20,7 @@ import {
 } from './state.js';
 import { initEventDrawer, openCreateEventDrawer, openEventDetailDrawer } from './drawer.js';
 import { setupWorkingHoursModal } from './smartSchedule.js';
+import { initHolidaySidebar, initHolidaySettingsModal, openHolidayDetailModal } from './holidays.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const user = calendarState.currentUser;
@@ -38,6 +40,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         await loadReferenceOptions();
         initEventDrawer(() => calendarState.calendar?.refetchEvents());
         setupWorkingHoursModal();
+        await initHolidaySidebar(() => calendarState.calendar?.refetchEvents());
+        initHolidaySettingsModal(() => calendarState.calendar?.refetchEvents());
         initToolbarAndFilters();
         initMiniCalendar();
         initFullCalendar();
@@ -204,12 +208,15 @@ function applyRolePermissionsUI() {
     const admin = isAdmin();
     const newBtn = document.getElementById('newEventBtn');
     const findBtn = document.getElementById('findTimeHeaderBtn');
+    const holSettingsBtn = document.getElementById('openHolidaySettingsBtn');
     if (admin) {
         newBtn?.classList.remove('hidden');
         findBtn?.classList.remove('hidden');
+        holSettingsBtn?.classList.remove('hidden');
     } else {
         newBtn?.remove();
         findBtn?.remove();
+        holSettingsBtn?.remove();
     }
 }
 
@@ -239,46 +246,95 @@ function initFullCalendar() {
             const accent = info.event.borderColor || '#3b2fd9';
             info.el.style.setProperty('--nx-ev-accent', accent);
         },
-        events: async (info, successCb, failureCb) => {
-            try {
-                const f = calendarState.filters;
-                const data = await fetchCalendarEvents({
-                    start: info.startStr,
-                    end: info.endStr,
-                    scope: f.scope,
-                    workspaceId: f.workspaceId,
-                    departmentId: f.departmentId,
-                    category: f.category,
-                    ownership: f.ownership,
-                    rsvp: f.rsvp,
-                    includeTasks: String(f.includeTasks),
-                    search: f.search
-                });
+        eventSources: [
+            {
+                id: 'nexus-events',
+                events: async (info, successCb, failureCb) => {
+                    try {
+                        const f = calendarState.filters;
+                        const data = await fetchCalendarEvents({
+                            start: info.startStr,
+                            end: info.endStr,
+                            scope: f.scope,
+                            workspaceId: f.workspaceId,
+                            departmentId: f.departmentId,
+                            category: f.category,
+                            ownership: f.ownership,
+                            rsvp: f.rsvp,
+                            includeTasks: String(f.includeTasks),
+                            search: f.search
+                        });
 
-                const rawList = data.events || [];
-                calendarState.activeEvents = rawList;
-                renderUpcomingSidebar(rawList);
+                        const rawList = data.events || [];
+                        calendarState.activeEvents = rawList;
+                        renderUpcomingSidebar(rawList);
 
-                const mapped = rawList.map((ev) => {
-                    const style = CATEGORY_STYLES[ev.category] || CATEGORY_STYLES['Meeting'];
-                    return {
-                        id: ev.occurrenceId,
-                        title: ev.sourceType === 'task' ? `✓ ${ev.title}` : ev.title,
-                        start: ev.allDay && ev.allDayStartDate ? ev.allDayStartDate : ev.startTime,
-                        end: ev.allDay && ev.allDayEndDate ? ev.allDayEndDate : ev.endTime,
-                        allDay: Boolean(ev.allDay),
-                        backgroundColor: style.bg,
-                        borderColor: style.border,
-                        textColor: style.text,
-                        editable: Boolean(admin && ev.canEdit && !ev.isRecurringInstance),
-                        extendedProps: ev
-                    };
-                });
-                successCb(mapped);
-            } catch (err) {
-                failureCb(err);
+                        const mapped = rawList.map((ev) => {
+                            const style = CATEGORY_STYLES[ev.category] || CATEGORY_STYLES['Meeting'];
+                            return {
+                                id: ev.occurrenceId,
+                                title: ev.sourceType === 'task' ? `✓ ${ev.title}` : ev.title,
+                                start: ev.allDay && ev.allDayStartDate ? ev.allDayStartDate : ev.startTime,
+                                end: ev.allDay && ev.allDayEndDate ? ev.allDayEndDate : ev.endTime,
+                                allDay: Boolean(ev.allDay),
+                                backgroundColor: style.bg,
+                                borderColor: style.border,
+                                textColor: style.text,
+                                editable: Boolean(admin && ev.canEdit && !ev.isRecurringInstance),
+                                extendedProps: ev
+                            };
+                        });
+                        successCb(mapped);
+                    } catch (err) {
+                        failureCb(err);
+                    }
+                }
+            },
+            {
+                id: 'nexus-holidays',
+                events: async (info, successCb) => {
+                    try {
+                        const vis = calendarState.holidayVisibility || {};
+                        if (!vis.public && !vis.regional && !vis.company && !vis.optional) {
+                            successCb([]);
+                            return;
+                        }
+                        const f = calendarState.filters;
+                        if (f.category !== 'ALL' && f.category !== 'Holiday') {
+                            successCb([]);
+                            return;
+                        }
+
+                        const data = await fetchHolidays({ start: info.startStr, end: info.endStr });
+                        const q = (f.search || '').trim().toLowerCase();
+                        const holList = (data.holidays || []).filter((h) => {
+                            if (!vis[h.holidayType]) return false;
+                            if (q && !(h.title || '').toLowerCase().includes(q)) return false;
+                            return true;
+                        });
+
+                        const mapped = holList.map((h) => ({
+                            id: h.occurrenceId,
+                            title: h.title,
+                            start: h.allDayStartDate,
+                            end: h.allDayEndDate,
+                            allDay: true,
+                            backgroundColor: h.isNonWorkingDay ? '#ecfdf5' : '#f0fdf4',
+                            borderColor: h.isNonWorkingDay ? '#059669' : '#34d399',
+                            textColor: '#065f46',
+                            editable: false,
+                            startEditable: false,
+                            durationEditable: false,
+                            classNames: ['nx-cal-holiday-ev'],
+                            extendedProps: h
+                        }));
+                        successCb(mapped);
+                    } catch {
+                        successCb([]);
+                    }
+                }
             }
-        },
+        ],
         datesSet: (info) => {
             document.getElementById('calRangeTitle').textContent = info.view.title;
             const d = info.view.currentStart;
@@ -293,7 +349,12 @@ function initFullCalendar() {
             openCreateEventDrawer({ start: info.start, end: info.end, allDay: info.allDay });
         },
         eventClick: (info) => {
-            openEventDetailDrawer(info.event.extendedProps);
+            const raw = info.event.extendedProps;
+            if (raw?.sourceType === 'holiday') {
+                openHolidayDetailModal(raw);
+                return;
+            }
+            openEventDetailDrawer(raw);
         },
         eventDrop: async (info) => {
             const raw = info.event.extendedProps;

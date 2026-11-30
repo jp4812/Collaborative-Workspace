@@ -4,6 +4,7 @@ const EmployeeWorkingHours = require('../models/EmployeeWorkingHours');
 const User = require('../models/User');
 const { DEFAULT_WEEKLY_SCHEDULE } = require('../models/EmployeeWorkingHours');
 const { expandEventOccurrences } = require('./calendarRecurrence.service');
+const { getNonWorkingHolidayMap } = require('./holiday.service');
 
 /**
  * Half-open interval overlap: [aStart, aEnd) overlaps [bStart, bEnd)
@@ -79,11 +80,17 @@ function intersectIntervalLists(listA, listB) {
 /**
  * Build working-hour free intervals for a user across [rangeStart, rangeEnd).
  */
-function getWorkingHourIntervals(whDoc, rangeStart, rangeEnd) {
-    const tz = whDoc?.timezone || 'UTC';
-    const schedule = (whDoc?.weeklySchedule && whDoc.weeklySchedule.length)
+function getWorkingHourIntervals(whDoc, rangeStart, rangeEnd, orgWorkingDays = null, nonWorkingHolidayMap = null, orgTimezone = 'UTC') {
+    const tz = whDoc?.timezone || orgTimezone || 'UTC';
+    const hasCustomSchedule = Boolean(whDoc?.weeklySchedule && whDoc.weeklySchedule.length);
+    const schedule = hasCustomSchedule
         ? whDoc.weeklySchedule
-        : DEFAULT_WEEKLY_SCHEDULE;
+        : DEFAULT_WEEKLY_SCHEDULE.map((d) => ({
+            ...d,
+            enabled: Array.isArray(orgWorkingDays) && orgWorkingDays.length
+                ? orgWorkingDays.includes(d.dayOfWeek)
+                : d.enabled
+        }));
     const dayMap = new Map(schedule.map((d) => [d.dayOfWeek, d]));
 
     let cursor = DateTime.fromJSDate(rangeStart, { zone: tz }).startOf('day');
@@ -91,6 +98,13 @@ function getWorkingHourIntervals(whDoc, rangeStart, rangeEnd) {
     const intervals = [];
 
     while (cursor <= endDt) {
+        // Check organization non-working holidays using org timezone date
+        const orgDateStr = cursor.setZone(orgTimezone || tz).toISODate();
+        if (nonWorkingHolidayMap && nonWorkingHolidayMap.has(orgDateStr)) {
+            cursor = cursor.plus({ days: 1 });
+            continue;
+        }
+
         // Luxon weekday: 1=Mon..7=Sun -> JS getDay: 0=Sun..6=Sat
         const jsDay = cursor.weekday % 7;
         const cfg = dayMap.get(jsDay);
@@ -136,10 +150,11 @@ async function fetchUsersBusyDetails({ organizationId, userIds, rangeStart, rang
         query._id = { $ne: excludeEventId };
     }
 
-    const [events, workingHoursDocs, users] = await Promise.all([
+    const [events, workingHoursDocs, users, holidayInfo] = await Promise.all([
         CalendarEvent.find(query).lean(),
         EmployeeWorkingHours.find({ organization: organizationId, user: { $in: userIds } }).lean(),
-        User.find({ _id: { $in: userIds }, organization: organizationId }, 'name email availability').lean()
+        User.find({ _id: { $in: userIds }, organization: organizationId }, 'name email availability').lean(),
+        getNonWorkingHolidayMap({ organizationId, rangeStart, rangeEnd })
     ]);
 
     const whMap = new Map(workingHoursDocs.map((w) => [w.user.toString(), w]));
@@ -208,7 +223,13 @@ async function fetchUsersBusyDetails({ organizationId, userIds, rangeStart, rang
         }
     }
 
-    return { busyByUser, whMap, userMap };
+    return {
+        busyByUser,
+        whMap,
+        userMap,
+        nonWorkingHolidayMap: holidayInfo?.map || new Map(),
+        orgSettings: holidayInfo?.settings || {}
+    };
 }
 
 /**
@@ -220,7 +241,7 @@ async function detectConflicts({ organizationId, userIds, startTime, endTime, ex
     const reqS = rangeStart.getTime();
     const reqE = rangeEnd.getTime();
 
-    const { busyByUser, whMap, userMap } = await fetchUsersBusyDetails({
+    const { busyByUser, whMap, userMap, nonWorkingHolidayMap, orgSettings } = await fetchUsersBusyDetails({
         organizationId,
         userIds,
         rangeStart,
@@ -229,6 +250,31 @@ async function detectConflicts({ organizationId, userIds, startTime, endTime, ex
     });
 
     const conflicts = [];
+
+    // Organization non-working holiday check
+    const orgTz = orgSettings?.timezone || 'UTC';
+    let hCursor = DateTime.fromJSDate(rangeStart, { zone: orgTz }).startOf('day');
+    const hEnd = DateTime.fromJSDate(rangeEnd, { zone: orgTz }).startOf('day');
+    const seenHolKeys = new Set();
+    while (hCursor <= hEnd) {
+        const dStr = hCursor.toISODate();
+        const hols = nonWorkingHolidayMap.get(dStr) || [];
+        for (const h of hols) {
+            if (seenHolKeys.has(h.holidayKey)) continue;
+            seenHolKeys.add(h.holidayKey);
+            conflicts.push({
+                userId: null,
+                userName: 'Organization',
+                severity: 'warning',
+                type: 'holiday',
+                holidayName: h.title,
+                holidayDate: h.date,
+                reason: `Falls on non-working holiday: ${h.title} (${h.date})`
+            });
+        }
+        hCursor = hCursor.plus({ days: 1 });
+    }
+
     for (const uid of userIds.map((id) => id.toString())) {
         const u = userMap.get(uid);
         const userName = u?.name || 'Employee';
@@ -251,7 +297,7 @@ async function detectConflicts({ organizationId, userIds, startTime, endTime, ex
 
         // Working hours check
         const wh = whMap.get(uid);
-        const workIntervals = getWorkingHourIntervals(wh, rangeStart, rangeEnd);
+        const workIntervals = getWorkingHourIntervals(wh, rangeStart, rangeEnd, orgSettings?.workingDays, nonWorkingHolidayMap, orgTz);
         const covered = workIntervals.some(([ws, we]) => reqS >= ws && reqE <= we);
         if (!covered) {
             conflicts.push({
@@ -265,6 +311,7 @@ async function detectConflicts({ organizationId, userIds, startTime, endTime, ex
 
     return {
         hasHardConflicts: conflicts.some((c) => c.severity === 'conflict'),
+        hasHolidayWarning: conflicts.some((c) => c.type === 'holiday'),
         conflicts
     };
 }
@@ -286,20 +333,21 @@ async function findOptimalMeetingSlots({
     const durationMs = Math.max(15, Number(durationMinutes) || 30) * 60 * 1000;
     const stepMs = durationMinutes <= 30 ? 15 * 60 * 1000 : 30 * 60 * 1000;
 
-    const { busyByUser, whMap, userMap } = await fetchUsersBusyDetails({
+    const { busyByUser, whMap, userMap, nonWorkingHolidayMap, orgSettings } = await fetchUsersBusyDetails({
         organizationId,
         userIds: allUserIds,
         rangeStart,
         rangeEnd
     });
 
+    const orgTz = orgSettings?.timezone || 'UTC';
     let commonFree = null;
     const timeline = [];
 
     for (const uid of allUserIds) {
         const u = userMap.get(uid);
         const wh = whMap.get(uid);
-        const workIntervals = getWorkingHourIntervals(wh, rangeStart, rangeEnd);
+        const workIntervals = getWorkingHourIntervals(wh, rangeStart, rangeEnd, orgSettings?.workingDays, nonWorkingHolidayMap, orgTz);
 
         // Merge confirmed + leave intervals as hard blocks; tentative/pending can be noted
         const hardBusy = mergeIntervals(

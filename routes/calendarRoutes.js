@@ -14,6 +14,17 @@ const { expandEventOccurrences } = require('../services/calendarRecurrence.servi
 const { detectConflicts, findOptimalMeetingSlots } = require('../services/scheduling.service');
 const { syncEventReminders, getDueInAppReminders } = require('../services/reminder.service');
 const { sendMail } = require('../services/mailer.service');
+const { DateTime } = require('luxon');
+const OrganizationHoliday = require('../models/OrganizationHoliday');
+const {
+    getCountries,
+    getRegions,
+    getOrganizationHolidayConfig,
+    updateOrganizationHolidayConfig,
+    getHolidaysForRange,
+    getNonWorkingHolidayMap,
+    checkDateHolidayStatus
+} = require('../services/holiday.service');
 
 const calendarWriteLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -251,10 +262,15 @@ router.get('/events', authenticate, async (req, res) => {
                 taskFilter.assignedTo = new mongoose.Types.ObjectId(attendeeId);
             }
 
-            const tasks = await Task.find(taskFilter)
-                .populate('assignedTo', 'name email avatarUrl')
-                .populate('workspace', 'name owner')
-                .lean();
+            const [tasks, holInfo] = await Promise.all([
+                Task.find(taskFilter)
+                    .populate('assignedTo', 'name email avatarUrl')
+                    .populate('workspace', 'name owner')
+                    .lean(),
+                getNonWorkingHolidayMap({ organizationId: orgId, rangeStart, rangeEnd })
+            ]);
+            const orgTz = holInfo?.settings?.timezone || 'UTC';
+            const nwMap = holInfo?.map || new Map();
 
             for (const t of tasks) {
                 if (q && !(t.title || '').toLowerCase().includes(q)) continue;
@@ -264,6 +280,8 @@ router.get('/events', authenticate, async (req, res) => {
                 const due = new Date(t.dueDate);
                 const endDue = new Date(due.getTime() + 60 * 60 * 1000);
                 const isWsOwner = t.workspace?.owner && t.workspace.owner.toString() === userId;
+                const dueDateStr = DateTime.fromJSDate(due, { zone: orgTz }).toISODate();
+                const holsOnDue = nwMap.get(dueDateStr) || [];
                 expandedResults.push({
                     _id: t._id,
                     occurrenceId: occId,
@@ -280,6 +298,9 @@ router.get('/events', authenticate, async (req, res) => {
                     taskPriority: t.priority,
                     assignedTo: t.assignedTo || null,
                     workspace: t.workspace ? { _id: t.workspace._id, name: t.workspace.name } : null,
+                    holidayWarning: holsOnDue.length
+                        ? { title: holsOnDue[0].title, date: holsOnDue[0].date, holidayType: holsOnDue[0].holidayType }
+                        : null,
                     canEdit: isAdmin || isWsOwner
                 });
             }
@@ -392,10 +413,12 @@ router.post('/events', authenticate, authorizeRoles('Admin'), calendarWriteLimit
             endTime: endDt
         });
 
-        if (conflictCheck.hasHardConflicts && !confirmConflict) {
+        if ((conflictCheck.hasHardConflicts || conflictCheck.hasHolidayWarning) && !confirmConflict) {
             return res.status(409).json({
                 conflictWarning: true,
-                message: 'Scheduling conflict detected with existing events or leave.',
+                message: conflictCheck.hasHolidayWarning && !conflictCheck.hasHardConflicts
+                    ? 'Selected date falls on an organization non-working holiday.'
+                    : 'Scheduling conflict detected with existing events or leave.',
                 conflicts: conflictCheck.conflicts
             });
         }
@@ -527,10 +550,12 @@ router.patch('/events/:id', authenticate, authorizeRoles('Admin'), calendarWrite
                 endTime: nextEnd,
                 excludeEventId: eventDoc._id
             });
-            if (conflictCheck.hasHardConflicts && !confirmConflict) {
+            if ((conflictCheck.hasHardConflicts || conflictCheck.hasHolidayWarning) && !confirmConflict) {
                 return res.status(409).json({
                     conflictWarning: true,
-                    message: 'Rescheduling creates a scheduling conflict.',
+                    message: conflictCheck.hasHolidayWarning && !conflictCheck.hasHardConflicts
+                        ? 'Rescheduling falls on an organization non-working holiday.'
+                        : 'Rescheduling creates a scheduling conflict.',
                     conflicts: conflictCheck.conflicts
                 });
             }
@@ -780,6 +805,202 @@ router.post('/reminders/:id/dismiss', authenticate, async (req, res) => {
         return res.json({ message: 'Reminder dismissed.' });
     } catch (error) {
         return res.status(500).json({ message: 'Failed to dismiss reminder.' });
+    }
+});
+
+// ============================================================================
+// 9. ORGANIZATION HOLIDAYS & SETTINGS
+// ============================================================================
+
+router.get('/holidays/meta', authenticate, async (req, res) => {
+    try {
+        const countryCode = String(req.query.countryCode || '').trim().toUpperCase();
+        const countries = getCountries();
+        const regions = countryCode ? getRegions(countryCode) : [];
+        return res.json({ countries, regions });
+    } catch (error) {
+        console.error('Holiday meta error:', error);
+        return res.status(500).json({ message: 'Failed to load holiday metadata.' });
+    }
+});
+
+router.get('/holidays/settings', authenticate, async (req, res) => {
+    try {
+        const orgId = getOrgId(req);
+        if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
+        const config = await getOrganizationHolidayConfig(orgId);
+        return res.json(config);
+    } catch (error) {
+        console.error('Get holiday settings error:', error);
+        return res.status(500).json({ message: 'Failed to load holiday settings.' });
+    }
+});
+
+router.put('/holidays/settings', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+    try {
+        const orgId = getOrgId(req);
+        if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
+        const config = await updateOrganizationHolidayConfig(orgId, req.body || {});
+        return res.json({ message: 'Holiday settings updated.', ...config });
+    } catch (error) {
+        console.error('Update holiday settings error:', error);
+        return res.status(500).json({ message: 'Failed to update holiday settings.' });
+    }
+});
+
+router.get('/holidays/check', authenticate, async (req, res) => {
+    try {
+        const orgId = getOrgId(req);
+        if (!orgId) return res.json({ holidays: [], nonWorkingHolidays: [] });
+        const { date } = req.query;
+        if (!date) return res.status(400).json({ message: 'date query parameter is required.' });
+        const status = await checkDateHolidayStatus({ organizationId: orgId, date });
+        return res.json(status);
+    } catch (error) {
+        return res.status(500).json({ message: 'Failed to check holiday status.' });
+    }
+});
+
+router.get('/holidays', authenticate, async (req, res) => {
+    try {
+        const orgId = getOrgId(req);
+        if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
+
+        const { start, end, includeDisabled } = req.query;
+        const now = new Date();
+        const rangeStart = start ? new Date(start) : new Date(now.getFullYear(), 0, 1);
+        const rangeEnd = end ? new Date(end) : new Date(now.getFullYear(), 11, 31, 23, 59, 59);
+        if (Number.isNaN(rangeStart.getTime()) || Number.isNaN(rangeEnd.getTime())) {
+            return res.status(400).json({ message: 'Invalid date range.' });
+        }
+
+        const isAdmin = req.user.role === 'Admin' || req.user.role === 'Super Admin';
+        const data = await getHolidaysForRange({
+            organizationId: orgId,
+            rangeStart,
+            rangeEnd,
+            includeDisabled: isAdmin && includeDisabled === 'true'
+        });
+        return res.json(data);
+    } catch (error) {
+        console.error('Fetch holidays error:', error);
+        return res.status(500).json({ message: 'Failed to load holidays.' });
+    }
+});
+
+router.post('/holidays', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+    try {
+        const orgId = getOrgId(req);
+        const userId = getUserId(req);
+        if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
+
+        const { title, date, holidayType = 'company', isNonWorkingDay = true, description = '', countryCode = '', regionCode = '' } = req.body || {};
+        if (!title || !String(title).trim()) {
+            return res.status(400).json({ message: 'Holiday title is required.' });
+        }
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+            return res.status(400).json({ message: 'Valid date (YYYY-MM-DD) is required.' });
+        }
+
+        const doc = await OrganizationHoliday.create({
+            organization: orgId,
+            source: 'custom',
+            title: String(title).trim(),
+            date: String(date).trim(),
+            originalDate: String(date).trim(),
+            holidayType,
+            isNonWorkingDay: Boolean(isNonWorkingDay),
+            description: String(description || '').trim(),
+            countryCode: String(countryCode || '').trim().toUpperCase(),
+            regionCode: String(regionCode || '').trim().toUpperCase(),
+            createdBy: userId,
+            updatedBy: userId
+        });
+
+        return res.status(201).json({ message: 'Custom holiday created.', holiday: doc });
+    } catch (error) {
+        console.error('Create custom holiday error:', error);
+        return res.status(500).json({ message: 'Failed to create holiday.' });
+    }
+});
+
+router.post('/holidays/override', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+    try {
+        const orgId = getOrgId(req);
+        const userId = getUserId(req);
+        if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
+
+        const { holidayKey, title, date, originalDate, holidayType, isNonWorkingDay, isExcluded, description } = req.body || {};
+        if (!holidayKey) return res.status(400).json({ message: 'holidayKey is required.' });
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+            return res.status(400).json({ message: 'Valid date (YYYY-MM-DD) is required.' });
+        }
+
+        const updateFields = {
+            organization: orgId,
+            source: 'override',
+            holidayKey: String(holidayKey).trim(),
+            title: String(title || 'Holiday').trim(),
+            date: String(date).trim(),
+            originalDate: originalDate ? String(originalDate).trim() : String(date).trim(),
+            updatedBy: userId
+        };
+        if (holidayType) updateFields.holidayType = holidayType;
+        if (typeof isNonWorkingDay === 'boolean') updateFields.isNonWorkingDay = isNonWorkingDay;
+        if (typeof isExcluded === 'boolean') updateFields.isExcluded = isExcluded;
+        if (description !== undefined) updateFields.description = String(description).trim();
+
+        const doc = await OrganizationHoliday.findOneAndUpdate(
+            { organization: orgId, holidayKey: updateFields.holidayKey },
+            { $set: updateFields, $setOnInsert: { createdBy: userId } },
+            { upsert: true, new: true }
+        );
+
+        return res.json({ message: 'Holiday override saved.', holiday: doc });
+    } catch (error) {
+        console.error('Override holiday error:', error);
+        return res.status(500).json({ message: 'Failed to save holiday override.' });
+    }
+});
+
+router.patch('/holidays/:id', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+    try {
+        const orgId = getOrgId(req);
+        const userId = getUserId(req);
+        const doc = await OrganizationHoliday.findOne({ _id: req.params.id, organization: orgId });
+        if (!doc) return res.status(404).json({ message: 'Holiday not found.' });
+
+        const { title, date, holidayType, isNonWorkingDay, isExcluded, description } = req.body || {};
+        if (title !== undefined && String(title).trim()) doc.title = String(title).trim();
+        if (date !== undefined) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+                return res.status(400).json({ message: 'Valid date (YYYY-MM-DD) is required.' });
+            }
+            doc.date = String(date).trim();
+        }
+        if (holidayType !== undefined) doc.holidayType = holidayType;
+        if (typeof isNonWorkingDay === 'boolean') doc.isNonWorkingDay = isNonWorkingDay;
+        if (typeof isExcluded === 'boolean') doc.isExcluded = isExcluded;
+        if (description !== undefined) doc.description = String(description).trim();
+        doc.updatedBy = userId;
+
+        await doc.save();
+        return res.json({ message: 'Holiday updated.', holiday: doc });
+    } catch (error) {
+        console.error('Update holiday error:', error);
+        return res.status(500).json({ message: 'Failed to update holiday.' });
+    }
+});
+
+router.delete('/holidays/:id', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+    try {
+        const orgId = getOrgId(req);
+        const deleted = await OrganizationHoliday.findOneAndDelete({ _id: req.params.id, organization: orgId });
+        if (!deleted) return res.status(404).json({ message: 'Holiday not found.' });
+        return res.json({ message: deleted.source === 'override' ? 'Holiday override removed.' : 'Custom holiday deleted.' });
+    } catch (error) {
+        console.error('Delete holiday error:', error);
+        return res.status(500).json({ message: 'Failed to delete holiday.' });
     }
 });
 

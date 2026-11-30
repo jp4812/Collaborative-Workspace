@@ -136,6 +136,9 @@
             <div class="nx-cal-heading flex flex-wrap items-center justify-between gap-2">
                 <h1 class="font-display text-[22px] sm:text-[24px] font-semibold tracking-tight text-ink leading-tight">Calendar</h1>
                 <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" id="openHolidaySettingsBtn" class="nx-cal-ghost hidden px-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer">
+                        <i data-lucide="globe" class="w-3.5 h-3.5"></i> <span>Holiday Settings</span>
+                    </button>
                     <button type="button" id="newEventBtn" class="nx-cal-ctrl hidden bg-primary hover:bg-primary-hover text-white font-medium px-3.5 inline-flex items-center gap-1.5 transition cursor-pointer">
                         <i data-lucide="plus" class="w-4 h-4"></i> <span>New Event</span>
                     </button>
@@ -297,6 +300,35 @@
                     <button type="button" data-scope="organization" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[13px] text-slate-600 hover:bg-slate-200/50">
                         <i data-lucide="building-2" class="w-3.5 h-3.5 shrink-0"></i><span>Organization</span>
                     </button>
+                </div>
+
+                <!-- Compact Collapsible Holidays Section -->
+                <div class="pt-2.5 border-t border-slate-200/75 space-y-1">
+                    <button type="button" id="holidaySidebarToggle" aria-expanded="true" class="w-full flex items-center justify-between gap-1.5 px-1.5 py-1 rounded-md hover:bg-slate-200/40 text-left">
+                        <span class="min-w-0">
+                            <span class="block text-[11px] font-medium text-slate-500 leading-tight">Holidays</span>
+                            <span id="holidayRegionLabel" class="block text-[10px] text-slate-400 truncate">Loading…</span>
+                        </span>
+                        <i id="holidaySidebarChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform"></i>
+                    </button>
+                    <div id="holidaySidebarBody" class="space-y-1 px-1.5 pt-0.5 text-[12px] text-slate-600">
+                        <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+                            <span class="flex items-center gap-1.5 truncate"><span class="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span><span class="truncate">National public</span></span>
+                            <input type="checkbox" id="holTogglePublic" class="rounded border-slate-300 text-emerald-600">
+                        </label>
+                        <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+                            <span class="flex items-center gap-1.5 truncate"><span class="w-2 h-2 rounded-full bg-teal-500 shrink-0"></span><span class="truncate">Regional</span></span>
+                            <input type="checkbox" id="holToggleRegional" class="rounded border-slate-300 text-emerald-600">
+                        </label>
+                        <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+                            <span class="flex items-center gap-1.5 truncate"><span class="w-2 h-2 rounded-full bg-green-600 shrink-0"></span><span class="truncate">Company</span></span>
+                            <input type="checkbox" id="holToggleCompany" class="rounded border-slate-300 text-emerald-600">
+                        </label>
+                        <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+                            <span class="flex items-center gap-1.5 truncate"><span class="w-2 h-2 rounded-full bg-emerald-300 shrink-0"></span><span class="truncate">Optional</span></span>
+                            <input type="checkbox" id="holToggleOptional" class="rounded border-slate-300 text-emerald-600">
+                        </label>
+                    </div>
                 </div>
 
                 <!-- Upcoming Events (Agenda-style list) -->
@@ -571,8 +603,140 @@
                 <div><span class="text-slate-400 block">Assignee</span><strong id="tdAssignee"></strong></div>
             </div>
             <div><span class="text-slate-400 block">Due</span><strong id="tdDue"></strong></div>
+            <div id="tdHolidayWarning" class="hidden rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800 flex items-start gap-2">
+                <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+                <span id="tdHolidayWarningText"></span>
+            </div>
+            <div id="tdRescheduleWrap" class="hidden pt-1 border-t border-slate-100 space-y-1.5">
+                <label class="block text-[11px] font-medium text-slate-500">Select alternative deadline</label>
+                <div class="flex items-center gap-2">
+                    <input id="tdNewDueInput" type="date" class="form-input text-xs py-1 flex-1">
+                    <button type="button" id="tdUpdateDueBtn" class="btn btn-primary text-xs py-1.5 px-3">Update</button>
+                </div>
+            </div>
             <p id="tdDesc" class="text-slate-600 leading-relaxed"></p>
             <a href="/dashboard.html#workspace" class="btn btn-secondary w-full py-2 text-center block">Open in Workspace Board</a>
+        </div>
+    </div>
+
+    <!-- ==================== HOLIDAY DETAIL MODAL (READ-ONLY) ==================== -->
+    <div id="holidayDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hdTitle">
+        <div class="modal-box max-w-md w-full space-y-3 text-xs">
+            <div class="modal-header">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0"></span>
+                    <h3 id="hdTitle" class="modal-title truncate">Holiday</h3>
+                </div>
+                <button type="button" id="closeHolidayDetailBtn" class="btn-close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 bg-emerald-50/60 border border-emerald-100 rounded-lg p-3">
+                <div><span class="text-slate-400 block">Date</span><strong id="hdDate" class="text-ink"></strong></div>
+                <div><span class="text-slate-400 block">Type</span><strong id="hdType" class="text-ink"></strong></div>
+                <div><span class="text-slate-400 block">Country</span><strong id="hdCountry" class="text-ink"></strong></div>
+                <div><span class="text-slate-400 block">Region</span><strong id="hdRegion" class="text-ink"></strong></div>
+                <div><span class="text-slate-400 block">Data Source</span><strong id="hdSource" class="text-ink"></strong></div>
+                <div><span class="text-slate-400 block">Working Status</span><strong id="hdNonWorking" class="text-ink"></strong></div>
+            </div>
+            <p id="hdDesc" class="text-slate-600 leading-relaxed hidden"></p>
+            <div id="hdAdminActions" class="hidden pt-2 border-t border-slate-100 flex justify-end">
+                <button type="button" id="hdManageBtn" class="btn btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1.5">
+                    <i data-lucide="settings" class="w-3.5 h-3.5"></i> <span>Manage in Holiday Settings</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ORGANIZATION HOLIDAY SETTINGS MODAL (ADMIN) ==================== -->
+    <div id="holidaySettingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hsModalTitle">
+        <div class="modal-box max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden p-0">
+            <div class="modal-header px-5 py-3.5 border-b border-slate-100 flex-none">
+                <h3 id="hsModalTitle" class="modal-title">Organization Holiday Settings</h3>
+                <button type="button" id="closeHolidaySettingsBtn" class="btn-close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <div class="overflow-y-auto px-5 py-4 space-y-5 text-xs flex-1 min-h-0">
+                <form id="holidaySettingsForm" class="space-y-3 bg-slate-50/80 border border-slate-200/80 rounded-lg p-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="form-label-regular">Country</label>
+                            <select id="hsCountrySelect" class="form-select w-full text-xs"></select>
+                        </div>
+                        <div>
+                            <label class="form-label-regular">State / Region</label>
+                            <select id="hsRegionSelect" class="form-select w-full text-xs"></select>
+                        </div>
+                        <div>
+                            <label class="form-label-regular">Organization Timezone</label>
+                            <input id="hsTimezone" type="text" class="form-input w-full text-xs" placeholder="e.g. Asia/Kolkata">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="form-label-regular mb-1 block">Organization Working Days</label>
+                        <div id="hsWorkingDays" class="flex flex-wrap gap-2"></div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input id="hsIncludePublic" type="checkbox" class="rounded border-slate-300 text-primary">
+                            <span>Include national public holidays</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input id="hsIncludeRegional" type="checkbox" class="rounded border-slate-300 text-primary">
+                            <span>Include regional holidays</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input id="hsIncludeOptional" type="checkbox" class="rounded border-slate-300 text-primary">
+                            <span>Include optional / observance holidays</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input id="hsOptionalAreWorking" type="checkbox" class="rounded border-slate-300 text-primary">
+                            <span>Treat optional holidays as working days</span>
+                        </label>
+                    </div>
+
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" class="btn btn-primary text-xs py-1.5 px-4">Save Configuration</button>
+                    </div>
+                </form>
+
+                <!-- Add Custom / Missing Regional Holiday -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="font-semibold text-ink text-[13px]">Holidays &amp; Overrides</h4>
+                        <select id="hsYearSelect" class="form-select text-xs py-1 w-24"></select>
+                    </div>
+
+                    <form id="hsCustomHolidayForm" class="flex flex-wrap items-end gap-2 bg-white border border-slate-200 rounded-lg p-3">
+                        <div class="flex-1 min-w-[150px]">
+                            <label class="block text-[11px] text-slate-500 mb-0.5">Holiday Name</label>
+                            <input id="hsCustomTitle" type="text" required class="form-input w-full text-xs py-1" placeholder="e.g. Founders Day">
+                        </div>
+                        <div class="w-36">
+                            <label class="block text-[11px] text-slate-500 mb-0.5">Date</label>
+                            <input id="hsCustomDate" type="date" required class="form-input w-full text-xs py-1">
+                        </div>
+                        <div class="w-28">
+                            <label class="block text-[11px] text-slate-500 mb-0.5">Type</label>
+                            <select id="hsCustomType" class="form-select w-full text-xs py-1">
+                                <option value="company">Company</option>
+                                <option value="regional">Regional</option>
+                                <option value="public">Public</option>
+                                <option value="optional">Optional</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2.5 pb-0.5">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] whitespace-nowrap">
+                                <input id="hsCustomNonWorking" type="checkbox" checked class="rounded border-slate-300 text-primary">
+                                <span>Non-working</span>
+                            </label>
+                            <button type="submit" class="btn btn-primary text-xs py-1.5 px-3 shrink-0">Add</button>
+                        </div>
+                    </form>
+
+                    <div id="hsHolidaysList" class="divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white max-h-64 overflow-y-auto"></div>
+                </div>
+            </div>
         </div>
     </div>
 

@@ -360,6 +360,12 @@
   border-right: 1px solid #94a3b8;
 }
 
+.nx-cal-holiday-ev {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.005em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fc .fc-event,
   .nx-mini-day,

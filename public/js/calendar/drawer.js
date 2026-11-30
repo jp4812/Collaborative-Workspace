@@ -4,7 +4,8 @@ import {
     createCalendarEvent,
     updateCalendarEvent,
     cancelCalendarEvent,
-    sendEventRsvp
+    sendEventRsvp,
+    updateTaskDeadline
 } from './api.js';
 import {
     calendarState,
@@ -470,6 +471,40 @@ function openTaskDeadlineModal(taskEv) {
     document.getElementById('tdAssignee').textContent = taskEv.assignedTo?.name || 'Unassigned';
     document.getElementById('tdDue').textContent = formatReadableDateTime(taskEv.startTime);
     document.getElementById('tdDesc').textContent = taskEv.description || 'No description.';
+
+    const warnBox = document.getElementById('tdHolidayWarning');
+    const warnText = document.getElementById('tdHolidayWarningText');
+    if (warnBox && warnText) {
+        if (taskEv.holidayWarning) {
+            warnText.textContent = `This deadline falls on a non-working holiday: ${taskEv.holidayWarning.title} (${taskEv.holidayWarning.date}).`;
+            warnBox.classList.remove('hidden');
+        } else {
+            warnBox.classList.add('hidden');
+        }
+    }
+
+    const reschedWrap = document.getElementById('tdRescheduleWrap');
+    const newDueInput = document.getElementById('tdNewDueInput');
+    const updateDueBtn = document.getElementById('tdUpdateDueBtn');
+    if (reschedWrap && newDueInput && updateDueBtn) {
+        const canEdit = isAdmin() && Boolean(taskEv.canEdit);
+        reschedWrap.classList.toggle('hidden', !canEdit);
+        if (canEdit) {
+            newDueInput.value = taskEv.allDayStartDate || (taskEv.startTime ? new Date(taskEv.startTime).toISOString().slice(0, 10) : '');
+            updateDueBtn.onclick = async () => {
+                if (!newDueInput.value) return;
+                try {
+                    await updateTaskDeadline(taskEv._id, `${newDueInput.value}T17:00:00.000Z`);
+                    showToast('Task deadline updated.');
+                    if (typeof window.closeAppDialog === 'function') window.closeAppDialog(modal);
+                    else modal.classList.add('hidden');
+                    calendarState.calendar?.refetchEvents();
+                } catch (err) {
+                    alert(err.message);
+                }
+            };
+        }
+    }
 
     if (typeof window.showAppDialog === 'function') window.showAppDialog(modal, '#closeTaskDeadlineBtn');
     else modal.classList.remove('hidden');

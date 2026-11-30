@@ -114,6 +114,21 @@ const OrganizationSchema = new Schema(
       default: 'Active'
     },
 
+    // Organization Calendar & Holiday Configuration
+    calendarSettings: {
+      countryCode: { type: String, trim: true, uppercase: true, default: '' },
+      regionCode: { type: String, trim: true, uppercase: true, default: '' },
+      timezone: { type: String, trim: true, default: 'UTC' },
+      workingDays: {
+        type: [Number],
+        default: [1, 2, 3, 4, 5]
+      },
+      includePublicHolidays: { type: Boolean, default: true },
+      includeRegionalHolidays: { type: Boolean, default: true },
+      includeOptionalHolidays: { type: Boolean, default: false },
+      optionalHolidaysAreWorking: { type: Boolean, default: true }
+    },
+
     // Audit field: Who initiated the creation
     createdBy: {
       type: Schema.Types.ObjectId,
