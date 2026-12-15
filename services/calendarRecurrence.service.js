@@ -1,6 +1,17 @@
 const { RRule } = require('rrule');
 const { DateTime } = require('luxon');
 
+// Limit expansion to the date-based presets supported by the drawer.
+function validRule(value) {
+    if (!/^(?:RRULE:)?FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(?:;COUNT=[1-9]\d{0,3}|;UNTIL=\d{8}T\d{6}Z)?$/.test(value)) return false;
+    try {
+        const { until } = RRule.parseString(value);
+        return !until || Number.isFinite(+until);
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Expand a CalendarEvent (single or recurring) into concrete occurrence objects
  * intersecting [rangeStart, rangeEnd).
@@ -25,11 +36,12 @@ function expandEventOccurrences(eventDoc, rangeStart, rangeEnd) {
         return [];
     }
 
-    const tz = eventDoc.timezone || 'UTC';
+    const tz = eventDoc.allDay ? 'UTC' : eventDoc.timezone || 'UTC';
     const dtStart = DateTime.fromJSDate(startDate, { zone: tz });
 
     let rule;
     try {
+        if (!validRule(eventDoc.rruleString)) throw new Error('Unsupported recurrence');
         const parsedOpts = RRule.parseString(eventDoc.rruleString);
         // Anchor dtstart in UTC representing the local wall-clock time for DST-safe expansion
         parsedOpts.dtstart = new Date(Date.UTC(
@@ -57,13 +69,18 @@ function expandEventOccurrences(eventDoc, rangeStart, rangeEnd) {
     }
 
     // Pad query window by +/- 1 day to account for timezone offsets
-    const padStart = new Date(rangeStart.getTime() - 24 * 60 * 60 * 1000);
+    const padStart = new Date(rangeStart.getTime() - durationMs - 24 * 60 * 60 * 1000);
     const padEnd = new Date(rangeEnd.getTime() + 24 * 60 * 60 * 1000);
-    const rawDates = rule.between(padStart, padEnd, true).slice(0, 200);
+    const rawDates = rule.between(padStart, padEnd, true);
 
     const exceptionMap = new Map();
     for (const ex of (eventDoc.exceptions || [])) {
         exceptionMap.set(ex.occurrenceDate, ex);
+        // Include moved exceptions even when the original date is outside the window.
+        if (ex.status === 'modified' && ex.startTime < rangeEnd && ex.endTime > rangeStart &&
+            !rawDates.some(d => d.toISOString().slice(0, 10) === ex.occurrenceDate)) {
+            rawDates.push(new Date(ex.occurrenceDate));
+        }
     }
 
     const occurrences = [];
@@ -100,6 +117,10 @@ function expandEventOccurrences(eventDoc, rangeStart, rangeEnd) {
                 occurrenceId: `${eventDoc._id}::${occDateStr}`,
                 occurrenceDate: occDateStr,
                 isRecurringInstance: true,
+                series: { startTime: startDate, endTime: endDate, title: eventDoc.title,
+                    description: eventDoc.description, location: eventDoc.location, meetingLink: eventDoc.meetingLink },
+                allDayStartDate: eventDoc.allDay ? occStart.toISOString().slice(0, 10) : null,
+                allDayEndDate: eventDoc.allDay ? occEnd.toISOString().slice(0, 10) : null,
                 isModifiedOccurrence: Boolean(ex && ex.status === 'modified'),
                 title: ex?.title || eventDoc.title,
                 description: ex?.description !== undefined ? ex.description : eventDoc.description,
@@ -115,5 +136,5 @@ function expandEventOccurrences(eventDoc, rangeStart, rangeEnd) {
 }
 
 module.exports = {
-    expandEventOccurrences
+    expandEventOccurrences, validRule
 };

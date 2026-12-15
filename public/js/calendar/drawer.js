@@ -5,7 +5,6 @@ import {
     updateCalendarEvent,
     cancelCalendarEvent,
     sendEventRsvp,
-    updateTaskDeadline
 } from './api.js';
 import {
     calendarState,
@@ -17,11 +16,9 @@ import {
     formatReadableDateTime,
     showToast
 } from './state.js';
-import { setupSmartScheduling } from './smartSchedule.js';
 
 let activeEventRecord = null;
 let selectedAttendees = new Set();
-let pendingConflictConfirm = false;
 
 export function initEventDrawer(onRefreshCalendar) {
     const backdrop = document.getElementById('eventDrawerBackdrop');
@@ -51,7 +48,7 @@ export function initEventDrawer(onRefreshCalendar) {
         const sVal = document.getElementById('evStart').value;
         if (!sVal) return;
         const mins = Number(durationSelect.value) || 30;
-        const end = new Date(new Date(sVal).getTime() + mins * 60000);
+        const end = window.luxon.DateTime.fromISO(sVal, { zone: document.getElementById('evTimezone').value }).plus({ minutes: mins }).toJSDate();
         document.getElementById('evEnd').value = toLocalInputValue(end, document.getElementById('evTimezone').value);
     });
 
@@ -90,19 +87,22 @@ export function initEventDrawer(onRefreshCalendar) {
         document.getElementById('evRecurrenceEndWrap').classList.toggle('hidden', !e.target.value);
     });
 
-    // Smart scheduling ("Find a time")
-    setupSmartScheduling({
-        getSelectedAttendeeIds: () => Array.from(selectedAttendees),
-        onSelectSlot: () => {
-            pendingConflictConfirm = false;
-            document.getElementById('evConflictBox')?.classList.add('hidden');
-        }
+    const refreshPicker = () => renderAttendeePicker(attendeeSearch.value);
+    for (const id of ['evWorkspace', 'evDepartment', 'evScope']) {
+        document.getElementById(id).addEventListener('change', refreshPicker);
+    }
+    document.getElementById('evEditMode').addEventListener('change', () => {
+        setEditFields(activeEventRecord);
+    });
+    document.getElementById('evAllDay').addEventListener('change', e => {
+        const start = document.getElementById('evStart');
+        const end = document.getElementById('evEnd');
+        setTimes(start.value, end.value, e.target.checked);
     });
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const errBox = document.getElementById('evErrorBox');
-        const conflictBox = document.getElementById('evConflictBox');
         errBox.classList.add('hidden');
 
         const tz = document.getElementById('evTimezone').value || getLocalTimezone();
@@ -110,16 +110,26 @@ export function initEventDrawer(onRefreshCalendar) {
         const startVal = document.getElementById('evStart').value;
         const endVal = document.getElementById('evEnd').value;
 
-        let startTime = startVal ? new Date(startVal) : null;
-        let endTime = endVal ? new Date(endVal) : null;
-        if (window.luxon?.DateTime && startVal && endVal) {
-            startTime = window.luxon.DateTime.fromISO(startVal, { zone: tz }).toJSDate();
-            endTime = window.luxon.DateTime.fromISO(endVal, { zone: tz }).toJSDate();
+        const zone = allDay ? 'UTC' : tz;
+        const startTime = window.luxon.DateTime.fromISO(startVal, { zone });
+        const endTime = window.luxon.DateTime.fromISO(endVal, { zone });
+        const fail = message => {
+            errBox.textContent = message;
+            errBox.classList.remove('hidden');
+            errBox.scrollIntoView({ block: 'center' });
+        };
+        if (!startTime.isValid || !endTime.isValid) return fail('Check dates and timezone.');
+        if (!allDay && (toLocalInputValue(startTime.toJSDate(), zone) !== startVal.slice(0, 16) ||
+            toLocalInputValue(endTime.toJSDate(), zone) !== endVal.slice(0, 16))) {
+            return fail('This local time does not exist due to daylight saving. Choose a different time.');
         }
+        if (endTime <= startTime) return fail('End must be after start.');
 
         const freq = document.getElementById('evRecurrenceFreq').value;
         const untilVal = document.getElementById('evRecurrenceUntil').value;
         const countVal = document.getElementById('evRecurrenceCount').value;
+        if (freq && untilVal && untilVal < startVal.slice(0, 10)) return fail('Recurrence cannot end before the event starts.');
+        if (freq && untilVal && countVal) return fail('Set either an end date or a repeat count.');
         let rruleString = null;
         if (freq && window.rrule?.RRule) {
             const opts = { freq: window.rrule.RRule[freq] };
@@ -136,22 +146,18 @@ export function initEventDrawer(onRefreshCalendar) {
         const deptVal = document.getElementById('evDepartment').value || null;
 
         if (scopeVal === 'workspace' && !wsVal) {
-            errBox.textContent = 'Please select a workspace for this workspace event.';
-            errBox.classList.remove('hidden');
-            return;
+            return fail('Select a workspace.');
         }
         if (scopeVal === 'department' && !deptVal) {
-            errBox.textContent = 'Please select a department for this department event.';
-            errBox.classList.remove('hidden');
-            return;
+            return fail('Select a department.');
         }
 
         const payload = {
             title: document.getElementById('evTitle').value.trim(),
             description: document.getElementById('evDesc').value.trim(),
             category: document.getElementById('evCategory').value,
-            startTime: startTime?.toISOString(),
-            endTime: endTime?.toISOString(),
+            startTime: startTime.toJSDate().toISOString(),
+            endTime: endTime.toJSDate().toISOString(),
             timezone: tz,
             allDay,
             allDayStartDate: allDay && startVal ? startVal.slice(0, 10) : null,
@@ -165,7 +171,6 @@ export function initEventDrawer(onRefreshCalendar) {
             meetingLink: document.getElementById('evMeetingLink').value.trim(),
             rruleString,
             reminders,
-            confirmConflict: pendingConflictConfirm
         };
 
         const editId = document.getElementById('evEditId').value;
@@ -173,6 +178,7 @@ export function initEventDrawer(onRefreshCalendar) {
         const occurrenceDate = document.getElementById('evOccurrenceDate')?.value || null;
 
         try {
+            form.querySelector('[type=submit]').disabled = true;
             if (editId) {
                 await updateCalendarEvent(editId, { ...payload, editMode, occurrenceDate });
                 showToast('Event updated.');
@@ -180,51 +186,38 @@ export function initEventDrawer(onRefreshCalendar) {
                 await createCalendarEvent(payload);
                 showToast('Event created.');
             }
-            pendingConflictConfirm = false;
             closeDrawer();
             onRefreshCalendar();
         } catch (err) {
-            if (err.status === 409 && err.data?.conflictWarning) {
-                conflictBox.classList.remove('hidden');
-                const list = document.getElementById('evConflictList');
-                list.replaceChildren();
-                for (const c of (err.data.conflicts || [])) {
-                    const li = document.createElement('li');
-                    li.textContent = c.reason;
-                    list.appendChild(li);
-                }
-                pendingConflictConfirm = true;
-                return;
-            }
-            errBox.textContent = err.message;
-            errBox.classList.remove('hidden');
+            fail(err.message);
+        } finally {
+            form.querySelector('[type=submit]').disabled = false;
         }
     });
 
     // Cancel / Delete / Duplicate buttons inside view mode
     document.getElementById('evDuplicateBtn')?.addEventListener('click', () => {
         if (!activeEventRecord) return;
-        const copy = { ...activeEventRecord, _id: null, title: `${activeEventRecord.title} (Copy)` };
+        const copy = { ...activeEventRecord, series: null, _id: null, title: `${activeEventRecord.title} (Copy)` };
         openCreateEventDrawer({ prefill: copy });
     });
 
-    document.getElementById('evCancelSeriesBtn')?.addEventListener('click', async () => {
-        if (!activeEventRecord?._id) return;
-        if (!confirm('Cancel this event? Attendees will be notified.')) return;
-        await cancelCalendarEvent(activeEventRecord._id, 'series');
-        showToast('Event cancelled.');
-        closeDrawer();
-        onRefreshCalendar();
-    });
-
-    document.getElementById('evCancelSingleBtn')?.addEventListener('click', async () => {
-        if (!activeEventRecord?._id || !activeEventRecord.occurrenceDate) return;
-        if (!confirm('Cancel only this occurrence?')) return;
-        await cancelCalendarEvent(activeEventRecord._id, 'single', activeEventRecord.occurrenceDate);
-        showToast('Occurrence cancelled.');
-        closeDrawer();
-        onRefreshCalendar();
-    });
+    for (const [button, mode, question] of [
+        ['evCancelSeriesBtn', 'series', 'Cancel this event and all repeats?'],
+        ['evCancelSingleBtn', 'single', 'Cancel only this occurrence?'],
+        ['evDeleteBtn', 'delete', 'Permanently delete this event and all repeats?']
+    ]) {
+        document.getElementById(button).onclick = async () => {
+            if (!isAdmin() || !activeEventRecord?.canEdit || !confirm(question)) return;
+            try {
+                await cancelCalendarEvent(activeEventRecord._id, mode, activeEventRecord.occurrenceDate);
+                closeDrawer();
+                onRefreshCalendar();
+            } catch (err) {
+                alert(err.message);
+            }
+        };
+    }
 
     document.getElementById('evSwitchToEditBtn')?.addEventListener('click', () => {
         if (!activeEventRecord) return;
@@ -233,8 +226,38 @@ export function initEventDrawer(onRefreshCalendar) {
 }
 
 export function closeDrawer() {
-    document.getElementById('eventDrawerBackdrop')?.classList.add('hidden');
-    pendingConflictConfirm = false;
+    window.closeAppDialog(document.getElementById('eventDrawerBackdrop'));
+}
+
+function setTimes(start, end, allDay) {
+    const from = document.getElementById('evStart');
+    const to = document.getElementById('evEnd');
+    from.type = to.type = allDay ? 'date' : 'datetime-local';
+    document.querySelector('label[for=evEnd]').textContent = allDay ? 'End (exclusive)' : 'End';
+    document.getElementById('evDurationSelect').hidden = allDay;
+    from.value = allDay ? start.slice(0, 10) : start.length === 10 ? start + 'T00:00' : start;
+    to.value = allDay ? end.slice(0, 10) : end.length === 10 ? end + 'T00:00' : end;
+    if (allDay && from.value && to.value <= from.value) {
+        to.value = window.luxon.DateTime.fromISO(from.value).plus({ days: 1 }).toISODate();
+    }
+}
+
+function setEditFields(record) {
+    const single = document.getElementById('evEditMode').value === 'single';
+    document.getElementById('evTimezone').value = record.timezone || getLocalTimezone();
+    document.getElementById('evAllDay').checked = Boolean(record.allDay);
+    const data = single ? record : { ...record, ...record.series };
+    const zone = data.allDay ? 'UTC' : data.timezone;
+    setTimes(toLocalInputValue(data.startTime, zone), toLocalInputValue(data.endTime, zone), data.allDay);
+    for (const [id, key] of Object.entries({ evTitle: 'title', evDesc: 'description', evLocation: 'location', evMeetingLink: 'meetingLink' })) {
+        document.getElementById(id).value = data[key] || '';
+    }
+    for (const id of ['evCategory', 'evScope', 'evWorkspace', 'evDepartment', 'evAllDay', 'evTimezone',
+        'evVisibility', 'evRecurrenceFreq', 'evRecurrenceCount', 'evRecurrenceUntil', 'evReminderSelect', 'evAttendeeSearch']) {
+        document.getElementById(id).disabled = single;
+    }
+    document.getElementById('evAttendeeList').inert = single;
+    document.getElementById('evSelectedAttendeesChips').inert = single;
 }
 
 export function openCreateEventDrawer({ start = null, end = null, allDay = false, prefill = null, editId = null } = {}) {
@@ -247,11 +270,17 @@ export function openCreateEventDrawer({ start = null, end = null, allDay = false
     viewPanel.classList.add('hidden');
     form.classList.remove('hidden');
     document.getElementById('evErrorBox').classList.add('hidden');
-    document.getElementById('evConflictBox').classList.add('hidden');
-    document.getElementById('smartSchedulePanel').classList.add('hidden');
-    pendingConflictConfirm = false;
 
     form.reset();
+    document.getElementById('eventMoreOptions').classList.add('hidden');
+    document.getElementById('toggleMoreEventOpts').textContent = 'More options (location, recurrence, reminders)';
+    const rule = prefill?.rruleString ? window.rrule.RRule.parseString(prefill.rruleString) : {};
+    const freq = document.getElementById('evRecurrenceFreq');
+    freq.value = window.rrule.RRule.FREQUENCIES[rule.freq] || '';
+    freq.dispatchEvent(new Event('change'));
+    document.getElementById('evRecurrenceCount').value = rule.count || '';
+    document.getElementById('evRecurrenceUntil').value = rule.until?.toISOString().slice(0, 10) || '';
+    if (prefill) document.getElementById('evReminderSelect').value = prefill.reminders?.[0]?.minutesBefore ?? '';
     selectedAttendees = new Set();
 
     const tz = prefill?.timezone || getLocalTimezone();
@@ -265,20 +294,17 @@ export function openCreateEventDrawer({ start = null, end = null, allDay = false
     const defStart = prefill?.startTime ? new Date(prefill.startTime) : (start || new Date(Math.ceil(Date.now() / 1800000) * 1800000));
     const defEnd = prefill?.endTime ? new Date(prefill.endTime) : (end || new Date(defStart.getTime() + 30 * 60000));
 
-    document.getElementById('evTitle').value = prefill?.title || '';
+    const isAllDay = Boolean(prefill?.allDay ?? allDay);
+    document.getElementById('evAllDay').checked = isAllDay;
     document.getElementById('evCategory').value = prefill?.category || 'Meeting';
-    document.getElementById('evStart').value = toLocalInputValue(defStart, tz);
-    document.getElementById('evEnd').value = toLocalInputValue(defEnd, tz);
-    document.getElementById('evAllDay').checked = Boolean(prefill?.allDay ?? allDay);
-    document.getElementById('evDesc').value = prefill?.description || '';
-    document.getElementById('evLocation').value = prefill?.location || '';
-    document.getElementById('evMeetingLink').value = prefill?.meetingLink || '';
+    setEditFields(prefill || { startTime: defStart, endTime: defEnd, timezone: tz });
+    if (!prefill) setTimes(toLocalInputValue(defStart, tz), toLocalInputValue(defEnd, tz), isAllDay);
     const activeScope = calendarState.filters?.scope;
     const defaultScope = (!prefill && !editId && ['workspace', 'department', 'organization'].includes(activeScope))
         ? activeScope
         : 'personal';
     document.getElementById('evScope').value = prefill?.scope || defaultScope;
-    document.getElementById('evVisibility').value = prefill?.visibility || 'workspace';
+    document.getElementById('evVisibility').value = prefill?.visibility === 'private' ? 'private' : 'workspace';
 
     // Scope dropdown permissions
     const scopeEl = document.getElementById('evScope');
@@ -303,11 +329,13 @@ export function openCreateEventDrawer({ start = null, end = null, allDay = false
 
     for (const att of (prefill?.attendees || [])) {
         const uid = (att.user?._id || att.user || '').toString();
-        if (uid && uid !== getUserId()) selectedAttendees.add(uid);
+        if (uid && (editId || uid !== getUserId())) selectedAttendees.add(uid);
     }
 
     renderAttendeePicker('');
-    backdrop.classList.remove('hidden');
+    if (backdrop.classList.contains('hidden')) window.showAppDialog(backdrop, '#evTitle');
+    else document.getElementById('evTitle').focus();
+    backdrop.querySelector('aside').scrollTop = 0;
 }
 
 export function openEventDetailDrawer(rawEvent) {
@@ -343,7 +371,7 @@ export function openEventDetailDrawer(rawEvent) {
     document.getElementById('evViewLocation').textContent = rawEvent.location || '—';
 
     const linkEl = document.getElementById('evViewLink');
-    if (rawEvent.meetingLink) {
+    if (/^https?:\/\//i.test(rawEvent.meetingLink)) {
         linkEl.href = rawEvent.meetingLink;
         linkEl.textContent = rawEvent.meetingLink;
         linkEl.classList.remove('hidden');
@@ -381,11 +409,14 @@ export function openEventDetailDrawer(rawEvent) {
     if (isInvited) {
         rsvpBar.querySelectorAll('[data-rsvp]').forEach((btn) => {
             const active = btn.dataset.rsvp === rawEvent.myRsvp;
+            btn.setAttribute('aria-pressed', String(active));
             btn.className = active
                 ? 'px-2.5 py-1 rounded-md text-xs font-semibold bg-primary text-white'
                 : 'px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-50';
             btn.onclick = async () => {
-                await sendEventRsvp(rawEvent._id, btn.dataset.rsvp);
+                try { await sendEventRsvp(rawEvent._id, btn.dataset.rsvp); }
+                catch (err) { return alert(err.message); }
+                rawEvent.attendees.find(a => a.user?._id === myId).rsvp = btn.dataset.rsvp;
                 showToast(`RSVP updated: ${btn.dataset.rsvp}`);
                 openEventDetailDrawer({ ...rawEvent, myRsvp: btn.dataset.rsvp });
                 if (calendarState.calendar) calendarState.calendar.refetchEvents();
@@ -399,7 +430,8 @@ export function openEventDetailDrawer(rawEvent) {
     orgActions.classList.toggle('hidden', !canModify);
     document.getElementById('evCancelSingleBtn').classList.toggle('hidden', !(canModify && rawEvent.isRecurringInstance));
 
-    backdrop.classList.remove('hidden');
+    if (backdrop.classList.contains('hidden')) window.showAppDialog(backdrop, '#closeEventDrawerBtn');
+    backdrop.querySelector('aside').scrollTop = 0;
 }
 
 function renderAttendeePicker(query) {
@@ -407,23 +439,35 @@ function renderAttendeePicker(query) {
     const chips = document.getElementById('evSelectedAttendeesChips');
     if (!list || !chips) return;
 
-    const myId = getUserId();
+    const organizer = document.getElementById('evEditId').value ? activeEventRecord.organizer?._id : getUserId();
+    const scope = document.getElementById('evScope').value;
+    const ws = calendarState.workspaces.find(w => w._id === document.getElementById('evWorkspace').value);
+    const dept = document.getElementById('evDepartment').value;
+    const eligible = calendarState.users.filter(u => {
+        if (u._id === organizer) return false;
+        if (scope === 'workspace') return ws && (ws.owner === u._id || ws.members.includes(u._id));
+        if (scope === 'department') return dept && u.department === dept;
+        return true;
+    });
     const q = (query || '').trim().toLowerCase();
-    const filtered = calendarState.users.filter((u) => {
-        if (u._id === myId || u.status === 'Deactivated') return false;
+    const filtered = eligible.filter((u) => {
         if (!q) return true;
         return (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q);
     });
 
     chips.replaceChildren();
     for (const uid of selectedAttendees) {
-        const u = calendarState.users.find((x) => x._id === uid);
-        if (!u) continue;
+        const u = eligible.find(x => x._id === uid);
+        if (!u) {
+            selectedAttendees.delete(uid);
+            continue;
+        }
         const chip = document.createElement('span');
         chip.className = 'inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] font-medium';
         chip.textContent = u.name;
         const rm = document.createElement('button');
         rm.type = 'button';
+        rm.setAttribute('aria-label', 'Remove ' + u.name);
         rm.textContent = '×';
         rm.className = 'hover:text-ink font-bold ml-0.5';
         rm.onclick = () => {
@@ -435,7 +479,8 @@ function renderAttendeePicker(query) {
     }
 
     list.replaceChildren();
-    for (const u of filtered.slice(0, 12)) {
+    if (!filtered.length) list.textContent = 'No matching attendees in this calendar.';
+    for (const u of filtered) {
         const row = document.createElement('label');
         row.className = 'flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer text-xs';
         const left = document.createElement('span');
@@ -453,11 +498,7 @@ function renderAttendeePicker(query) {
         nm.textContent = u.name;
         left.append(cb, nm);
 
-        const avail = document.createElement('span');
-        avail.className = 'text-[10px] text-slate-400 shrink-0';
-        avail.textContent = u.availability?.status || 'Available';
-
-        row.append(left, avail);
+        row.append(left);
         list.appendChild(row);
     }
 }
@@ -469,7 +510,7 @@ function openTaskDeadlineModal(taskEv) {
     document.getElementById('tdStatus').textContent = taskEv.taskStatus || 'To Do';
     document.getElementById('tdPriority').textContent = taskEv.taskPriority || 'Medium';
     document.getElementById('tdAssignee').textContent = taskEv.assignedTo?.name || 'Unassigned';
-    document.getElementById('tdDue').textContent = formatReadableDateTime(taskEv.startTime);
+    document.getElementById('tdDue').textContent = taskEv.allDayStartDate;
     document.getElementById('tdDesc').textContent = taskEv.description || 'No description.';
 
     const warnBox = document.getElementById('tdHolidayWarning');
@@ -480,29 +521,6 @@ function openTaskDeadlineModal(taskEv) {
             warnBox.classList.remove('hidden');
         } else {
             warnBox.classList.add('hidden');
-        }
-    }
-
-    const reschedWrap = document.getElementById('tdRescheduleWrap');
-    const newDueInput = document.getElementById('tdNewDueInput');
-    const updateDueBtn = document.getElementById('tdUpdateDueBtn');
-    if (reschedWrap && newDueInput && updateDueBtn) {
-        const canEdit = isAdmin() && Boolean(taskEv.canEdit);
-        reschedWrap.classList.toggle('hidden', !canEdit);
-        if (canEdit) {
-            newDueInput.value = taskEv.allDayStartDate || (taskEv.startTime ? new Date(taskEv.startTime).toISOString().slice(0, 10) : '');
-            updateDueBtn.onclick = async () => {
-                if (!newDueInput.value) return;
-                try {
-                    await updateTaskDeadline(taskEv._id, `${newDueInput.value}T17:00:00.000Z`);
-                    showToast('Task deadline updated.');
-                    if (typeof window.closeAppDialog === 'function') window.closeAppDialog(modal);
-                    else modal.classList.add('hidden');
-                    calendarState.calendar?.refetchEvents();
-                } catch (err) {
-                    alert(err.message);
-                }
-            };
         }
     }
 

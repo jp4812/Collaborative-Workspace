@@ -5,7 +5,6 @@ import {
     fetchCalendarEvents,
     fetchHolidays,
     updateCalendarEvent,
-    updateTaskDeadline,
     fetchDueReminders,
     dismissReminder
 } from './api.js';
@@ -15,11 +14,9 @@ import {
     isAdmin,
     getLocalTimezone,
     formatReadableDateTime,
-    renderEmptyIllustration,
-    showToast
+    renderEmptyIllustration
 } from './state.js';
 import { initEventDrawer, openCreateEventDrawer, openEventDetailDrawer } from './drawer.js';
-import { setupWorkingHoursModal } from './smartSchedule.js';
 import { initHolidaySidebar, initHolidaySettingsModal, openHolidayDetailModal } from './holidays.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -27,7 +24,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('userName').textContent = user.name || user.email || 'User';
     const roleBadge = document.getElementById('userRoleBadge');
     roleBadge.textContent = user.role || 'Member';
-    roleBadge.className = user.role === 'Admin' ? 'badge badge-purple' : 'badge badge-emerald';
+    roleBadge.className = isAdmin() ? 'badge badge-purple' : 'badge badge-emerald';
 
     document.getElementById('logoutBtn')?.addEventListener('click', () => {
         localStorage.removeItem('token');
@@ -36,33 +33,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     try {
-        applyRolePermissionsUI();
         await loadReferenceOptions();
-        initEventDrawer(() => calendarState.calendar?.refetchEvents());
-        setupWorkingHoursModal();
+        applyRolePermissionsUI();
+        roleBadge.textContent = calendarState.currentUser.role;
+        initEventDrawer(() => {
+            calendarState.calendar?.refetchEvents();
+            loadDueRemindersBanner();
+        });
         await initHolidaySidebar(() => calendarState.calendar?.refetchEvents());
         initHolidaySettingsModal(() => calendarState.calendar?.refetchEvents());
         initToolbarAndFilters();
         initMiniCalendar();
         initFullCalendar();
         loadDueRemindersBanner();
+        const refresh = () => {
+            if (document.hidden) return;
+            calendarState.calendar.refetchEvents();
+            loadDueRemindersBanner();
+        };
+        document.addEventListener('visibilitychange', refresh);
+        setInterval(refresh, 60000);
     } catch (err) {
-        console.error('Calendar init error:', err);
+        showError(err.message);
     } finally {
         if (typeof window.hideLoader === 'function') window.hideLoader();
     }
 });
 
 async function loadReferenceOptions() {
-    const [wsRes, deptRes, usersRes] = await Promise.allSettled([
-        apiRequest('/api/workspaces'),
-        apiRequest('/api/departments'),
-        apiRequest('/api/auth/users')
-    ]);
-
-    if (wsRes.status === 'fulfilled') calendarState.workspaces = wsRes.value.workspaces || [];
-    if (deptRes.status === 'fulfilled') calendarState.departments = deptRes.value.departments || [];
-    if (usersRes.status === 'fulfilled') calendarState.users = usersRes.value.users || [];
+    const options = await apiRequest('/api/calendar/options');
+    calendarState.currentUser = { ...options.currentUser, id: options.currentUser._id };
+    Object.assign(calendarState, {
+        workspaces: options.workspaces, departments: options.departments, users: options.users
+    });
 
     const populate = (id, items, defaultLabel, defaultVal, labelKey = 'name') => {
         const el = document.getElementById(id);
@@ -206,22 +209,44 @@ function renderScopeSublists() {
 function applyRolePermissionsUI() {
     const admin = isAdmin();
     const newBtn = document.getElementById('newEventBtn');
-    const findBtn = document.getElementById('findTimeHeaderBtn');
     const holSettingsBtn = document.getElementById('openHolidaySettingsBtn');
     if (admin) {
         newBtn?.classList.remove('hidden');
-        findBtn?.classList.remove('hidden');
         holSettingsBtn?.classList.remove('hidden');
     } else {
         newBtn?.remove();
-        findBtn?.remove();
         holSettingsBtn?.remove();
+    }
+}
+
+function showError(message) {
+    const box = document.getElementById('calendarError');
+    box.textContent = message;
+    box.classList.toggle('hidden', !message);
+}
+
+async function moveEvent(info) {
+    const { event, revert } = info;
+    const raw = event.extendedProps;
+    if (!isAdmin() || !raw.canEdit || raw.sourceType !== 'event' || raw.isRecurringInstance) return revert();
+    const end = event.end || new Date(+event.start + (event.allDay ? 86400000 : 3600000));
+    try {
+        await updateCalendarEvent(raw._id, {
+            startTime: event.start.toISOString(), endTime: end.toISOString(), allDay: event.allDay,
+            allDayStartDate: event.startStr.slice(0, 10),
+            allDayEndDate: event.endStr.slice(0, 10) || window.luxon.DateTime.fromJSDate(end).toISODate()
+        });
+        calendarState.calendar.refetchEvents();
+    } catch (err) {
+        revert();
+        showError(err.message);
     }
 }
 
 function initFullCalendar() {
     const calEl = document.getElementById('nexusFullCalendar');
-    if (!calEl || !window.FullCalendar) return;
+    if (!calEl || !window.FullCalendar || !window.luxon || !window.rrule) throw new Error('Calendar libraries failed to load. Check your connection and reload.');
+    let requestId = 0;
 
     const admin = isAdmin();
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
@@ -229,7 +254,17 @@ function initFullCalendar() {
     const cal = new window.FullCalendar.Calendar(calEl, {
         initialView: isMobile ? 'listWeek' : 'dayGridMonth',
         headerToolbar: false,
-        dayHeaderFormat: { weekday: 'short' },
+        lazyFetching: false,
+        eventInteractive: true,
+        noEventsContent: 'No events match this week.',
+        loading: busy => {
+            calEl.parentElement.setAttribute('aria-busy', String(busy));
+            if (busy) showError('');
+        },
+        views: {
+            dayGridMonth: { dayHeaderFormat: { weekday: 'short' } },
+            timeGridWeek: { dayHeaderFormat: { weekday: 'short', day: 'numeric' } }
+        },
         height: isDesktop ? '100%' : 'auto',
         expandRows: true,
         fixedWeekCount: false,
@@ -250,23 +285,22 @@ function initFullCalendar() {
                 id: 'nexus-events',
                 events: async (info, successCb, failureCb) => {
                     try {
-                        const f = calendarState.filters;
-                        const data = await fetchCalendarEvents({
-                            start: info.startStr,
-                            end: info.endStr,
-                            scope: f.scope,
-                            workspaceId: f.workspaceId,
-                            departmentId: f.departmentId,
-                            category: f.category,
-                            ownership: f.ownership,
-                            rsvp: f.rsvp,
-                            includeTasks: String(f.includeTasks),
-                            search: f.search
-                        });
-
+                        const id = ++requestId;
+                        const f = { ...calendarState.filters };
+                        const today = window.luxon.DateTime.local().startOf('day');
+                        const upcomingEnd = today.plus({ days: 30 });
+                        const data = await fetchCalendarEvents({ ...f, start: info.startStr, end: info.endStr });
                         const rawList = data.events || [];
-                        calendarState.activeEvents = rawList;
-                        renderUpcomingSidebar(rawList);
+                        if (id === requestId) {
+                            calendarState.activeEvents = rawList;
+                            if (info.start <= today.toJSDate() && info.end >= upcomingEnd.toJSDate()) {
+                                renderUpcomingSidebar(rawList);
+                            } else {
+                                fetchCalendarEvents({ ...f, start: today.toISO(), end: upcomingEnd.toISO() })
+                                    .then(result => { if (id === requestId) renderUpcomingSidebar(result.events); })
+                                    .catch(err => { if (id === requestId) showError(err.message); });
+                            }
+                        }
 
                         const mapped = rawList.map((ev) => {
                             const style = CATEGORY_STYLES[ev.category] || CATEGORY_STYLES['Meeting'];
@@ -285,6 +319,7 @@ function initFullCalendar() {
                         });
                         successCb(mapped);
                     } catch (err) {
+                        showError(err.message);
                         failureCb(err);
                     }
                 }
@@ -299,7 +334,7 @@ function initFullCalendar() {
                             return;
                         }
                         const f = calendarState.filters;
-                        if (f.category !== 'ALL' && f.category !== 'Holiday') {
+                        if (f.rsvp !== 'all' || f.ownership !== 'all' || (f.category !== 'ALL' && f.category !== 'Holiday')) {
                             successCb([]);
                             return;
                         }
@@ -328,7 +363,8 @@ function initFullCalendar() {
                             extendedProps: h
                         }));
                         successCb(mapped);
-                    } catch {
+                    } catch (err) {
+                        showError(err.message);
                         successCb([]);
                     }
                 }
@@ -336,7 +372,8 @@ function initFullCalendar() {
         ],
         datesSet: (info) => {
             document.getElementById('calRangeTitle').textContent = info.view.title;
-            const d = info.view.currentStart;
+            syncViewControls(info.view.type);
+            const d = info.view.calendar.getDate();
             if (d) {
                 calendarState.selectedDate = d;
                 calendarState.miniCalDate = new Date(d.getFullYear(), d.getMonth(), 1);
@@ -355,49 +392,15 @@ function initFullCalendar() {
             }
             openEventDetailDrawer(raw);
         },
-        eventDrop: async (info) => {
-            const raw = info.event.extendedProps;
-            try {
-                if (raw.sourceType === 'task') {
-                    await updateTaskDeadline(raw._id, info.event.start.toISOString());
-                    showToast('Task deadline rescheduled.');
-                } else {
-                    const end = info.event.end || new Date(info.event.start.getTime() + 3600000);
-                    await updateCalendarEvent(raw._id, {
-                        startTime: info.event.start.toISOString(),
-                        endTime: end.toISOString(),
-                        confirmConflict: true
-                    });
-                    showToast('Event rescheduled.');
-                }
-                cal.refetchEvents();
-            } catch (err) {
-                info.revert();
-                alert(err.message);
-            }
-        },
-        eventResize: async (info) => {
-            const raw = info.event.extendedProps;
-            if (raw.sourceType === 'task') {
-                info.revert();
-                return;
-            }
-            try {
-                await updateCalendarEvent(raw._id, {
-                    startTime: info.event.start.toISOString(),
-                    endTime: info.event.end.toISOString(),
-                    confirmConflict: true
-                });
-                showToast('Event duration updated.');
-            } catch (err) {
-                info.revert();
-                alert(err.message);
-            }
-        }
+        eventDrop: moveEvent,
+        eventResize: moveEvent
     });
 
-    cal.render();
     calendarState.calendar = cal;
+    cal.render();
+    window.matchMedia('(min-width: 901px)').addEventListener('change', e => {
+        cal.setOption('height', e.matches ? '100%' : 'auto');
+    });
 
     // Auto-resize FullCalendar when either sidebar collapses or viewport changes
     const calMain = document.querySelector('.nx-cal-main');
@@ -411,8 +414,12 @@ function initFullCalendar() {
 
 function setCalendarView(viewName) {
     calendarState.calendar?.changeView(viewName);
+}
+
+function syncViewControls(viewName) {
     document.querySelectorAll('[data-cal-view]').forEach((b) => {
         const active = b.dataset.calView === viewName;
+        b.setAttribute('aria-pressed', String(active));
         b.className = active
             ? 'px-2.5 h-full rounded-md bg-white text-ink shadow-2xs font-medium'
             : 'px-2.5 h-full rounded-md text-slate-600 hover:text-ink';
@@ -460,6 +467,7 @@ function updateFilterChipsUI() {
         const rm = document.createElement('button');
         rm.type = 'button';
         rm.className = 'text-slate-400 hover:text-ink font-bold ml-0.5';
+        rm.setAttribute('aria-label', 'Clear ' + c.label);
         rm.textContent = '×';
         rm.onclick = () => {
             c.clear();
@@ -474,14 +482,10 @@ function updateFilterChipsUI() {
 
 function initToolbarAndFilters() {
     document.getElementById('newEventBtn')?.addEventListener('click', () => openCreateEventDrawer());
-    document.getElementById('findTimeHeaderBtn')?.addEventListener('click', () => {
-        openCreateEventDrawer();
-        setTimeout(() => document.getElementById('findTimeBtn')?.click(), 60);
-    });
     document.getElementById('calTodayBtn')?.addEventListener('click', () => calendarState.calendar?.today());
     document.getElementById('calPrevBtn')?.addEventListener('click', () => calendarState.calendar?.prev());
     document.getElementById('calNextBtn')?.addEventListener('click', () => calendarState.calendar?.next());
-    document.getElementById('viewAllUpcomingBtn')?.addEventListener('click', () => setCalendarView('listWeek'));
+    document.getElementById('viewAllUpcomingBtn')?.addEventListener('click', () => { calendarState.calendar.today(); setCalendarView('listWeek'); });
 
     document.querySelectorAll('[data-cal-view]').forEach((btn) => {
         btn.addEventListener('click', () => setCalendarView(btn.dataset.calView));
@@ -490,21 +494,40 @@ function initToolbarAndFilters() {
 
     // Toggle secondary mini-sidebar (desktop collapse / mobile drawer)
     const shell = document.getElementById('calendarShell');
-    document.getElementById('toggleCalSidebarBtn')?.addEventListener('click', () => {
-        if (window.matchMedia('(max-width: 1024px)').matches) {
-            shell.classList.toggle('mobile-aside-open');
-        } else {
-            shell.classList.toggle('sidebar-collapsed');
-        }
-        setTimeout(() => calendarState.calendar?.updateSize(), 160);
+    const toggle = document.getElementById('toggleCalSidebarBtn');
+    const compact = matchMedia('(max-width: 1024px)');
+    const syncSidebar = () => {
+        const open = compact.matches ? shell.classList.contains('mobile-aside-open') : !shell.classList.contains('sidebar-collapsed');
+        toggle.setAttribute('aria-expanded', String(open));
+    };
+    toggle.addEventListener('click', () => {
+        shell.classList.toggle(compact.matches ? 'mobile-aside-open' : 'sidebar-collapsed');
+        syncSidebar();
     });
+    const closeAside = () => {
+        shell.classList.remove('mobile-aside-open');
+        syncSidebar();
+    };
+    compact.addEventListener('change', closeAside);
+    document.addEventListener('click', e => {
+        if (!toggle.contains(e.target) && !e.target.closest('.nx-cal-aside')) closeAside();
+    });
+    syncSidebar();
 
     // Filter popover toggle & outside click
     const popoverWrap = document.getElementById('calFilterPopoverWrap');
     const popover = document.getElementById('calFilterPopover');
     const filterBtn = document.getElementById('toggleCalFilterPopoverBtn');
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        closeAside();
+        popover.classList.add('hidden');
+        filterBtn.setAttribute('aria-expanded', 'false');
+    });
     filterBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
+        document.getElementById('calDatePickerPopover').classList.add('hidden');
+        document.getElementById('calDatePickerBtn').setAttribute('aria-expanded', 'false');
         const hidden = popover.classList.toggle('hidden');
         filterBtn.setAttribute('aria-expanded', String(!hidden));
     });
@@ -533,6 +556,7 @@ function initToolbarAndFilters() {
         document.getElementById('filterOwnership').value = 'all';
         document.getElementById('filterRsvp').value = 'all';
         document.getElementById('filterIncludeTasks').checked = true;
+        syncScopeNavUI();
         updateFilterChipsUI();
         calendarState.calendar?.refetchEvents();
     });
@@ -598,6 +622,7 @@ function initToolbarAndFilters() {
     const bindSelect = (id, key) => {
         document.getElementById(id)?.addEventListener('change', (e) => {
             calendarState.filters[key] = e.target.value;
+            syncScopeNavUI();
             updateFilterChipsUI();
             calendarState.calendar?.refetchEvents();
         });
@@ -664,7 +689,11 @@ function initMiniCalendar() {
         e.stopPropagation();
         const hidden = popover.classList.toggle('hidden');
         btn.setAttribute('aria-expanded', String(!hidden));
-        if (!hidden) renderMiniCalendar();
+        if (!hidden) {
+            document.getElementById('calFilterPopover').classList.add('hidden');
+            document.getElementById('toggleCalFilterPopoverBtn').setAttribute('aria-expanded', 'false');
+            renderMiniCalendar();
+        }
     });
 
     document.addEventListener('click', (e) => {
@@ -700,7 +729,12 @@ function renderMiniCalendar() {
     const monthSel = document.getElementById('dpMonthSelect');
     const yearSel = document.getElementById('dpYearSelect');
     if (monthSel) monthSel.value = String(month);
-    if (yearSel) yearSel.value = String(year);
+    if (yearSel) {
+        if (![...yearSel.options].some(option => Number(option.value) === year)) {
+            yearSel.add(new Option(year, year), year < Number(yearSel.options[0].value) ? 0 : -1);
+        }
+        yearSel.value = String(year);
+    }
 
     const grid = document.getElementById('miniCalGrid');
     if (!grid) return;
@@ -723,6 +757,7 @@ function renderMiniCalendar() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `nx-mini-day${isToday ? ' is-today' : ''}${isSel ? ' is-selected' : ''}`;
+        btn.setAttribute('aria-label', cellDate.toDateString());
         btn.textContent = String(d);
         btn.addEventListener('click', () => {
             calendarState.selectedDate = cellDate;
@@ -740,8 +775,10 @@ function renderUpcomingSidebar(events) {
     if (!list) return;
 
     const now = new Date();
+    const cutoff = window.luxon.DateTime.local().startOf('day').plus({ days: 30 }).toJSDate();
     const upcoming = events
-        .filter((e) => new Date(e.endTime) >= now)
+        .filter(e => new Date(e.allDay ? e.allDayStartDate + 'T00:00' : e.startTime) < cutoff)
+        .filter(e => (e.allDay ? new Date(e.allDayEndDate + 'T00:00') : new Date(e.endTime)) > now)
         .slice(0, 5);
 
     list.replaceChildren();
@@ -766,7 +803,7 @@ function renderUpcomingSidebar(events) {
     const tz = getLocalTimezone();
     let lastGroupLabel = '';
     for (const ev of upcoming) {
-        const startDt = new Date(ev.startTime);
+        const startDt = new Date(ev.allDay ? ev.allDayStartDate + 'T00:00' : ev.startTime);
         const groupLabel = startDt.toDateString() === now.toDateString()
             ? 'Today'
             : startDt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -822,7 +859,7 @@ async function loadDueRemindersBanner() {
             dis.className = 'font-semibold text-primary hover:underline shrink-0';
             dis.textContent = 'Dismiss';
             dis.onclick = async () => {
-                await dismissReminder(r._id);
+                try { await dismissReminder(r._id); } catch (err) { return showError(err.message); }
                 row.remove();
                 if (!banner.children.length) banner.classList.add('hidden');
             };

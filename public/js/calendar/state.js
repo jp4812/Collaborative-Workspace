@@ -38,7 +38,6 @@ export const calendarState = {
     workspaces: [],
     departments: [],
     users: [],
-    workingHours: null,
     holidayConfig: null,
     holidayVisibility: loadHolidayVisibilityPrefs(),
     activeEvents: [],

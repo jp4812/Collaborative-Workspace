@@ -260,7 +260,7 @@ export async function openHolidaySettingsModal() {
 
         await loadRegionsSelect(s.countryCode, s.regionCode);
 
-        document.getElementById('hsTimezone').value = s.timezone && s.timezone !== 'UTC' ? s.timezone : getLocalTimezone();
+        document.getElementById('hsTimezone').value = s.timezone || getLocalTimezone();
         document.getElementById('hsIncludePublic').checked = Boolean(s.includePublicHolidays);
         document.getElementById('hsIncludeRegional').checked = Boolean(s.includeRegionalHolidays);
         document.getElementById('hsIncludeOptional').checked = Boolean(s.includeOptionalHolidays);
@@ -394,7 +394,7 @@ async function loadSettingsHolidaysList(year) {
                 delBtn.textContent = 'Delete';
                 delBtn.addEventListener('click', async () => {
                     if (!confirm(`Delete custom holiday "${hol.title}"?`)) return;
-                    await deleteHolidayRecord(hol._id);
+                    try { await deleteHolidayRecord(hol._id); } catch (err) { return alert(err.message); }
                     showToast('Holiday deleted.');
                     await loadSettingsHolidaysList(year);
                     refreshCallback();
@@ -406,7 +406,7 @@ async function loadSettingsHolidaysList(year) {
                 exclBtn.className = 'px-2 py-0.5 rounded text-[11px] border border-slate-200 text-slate-600 hover:bg-slate-50';
                 exclBtn.textContent = hol.isExcluded ? 'Restore' : 'Exclude';
                 exclBtn.addEventListener('click', async () => {
-                    await saveHolidayOverride({
+                    try { await saveHolidayOverride({
                         holidayKey: hol.holidayKey,
                         title: hol.title,
                         date: hol.date,
@@ -414,7 +414,7 @@ async function loadSettingsHolidaysList(year) {
                         holidayType: hol.holidayType,
                         isNonWorkingDay: hol.isNonWorkingDay,
                         isExcluded: !hol.isExcluded
-                    });
+                    }); } catch (err) { return alert(err.message); }
                     await loadSettingsHolidaysList(year);
                     refreshCallback();
                 });
@@ -425,6 +425,6 @@ async function loadSettingsHolidaysList(year) {
             listEl.appendChild(row);
         }
     } catch (err) {
-        listEl.innerHTML = `<p class="text-xs text-red-600 p-3">${err.message}</p>`;
+        listEl.textContent = err.message;
     }
 }

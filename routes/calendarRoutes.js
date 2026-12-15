@@ -10,9 +10,8 @@ const Workspace = require('../models/Workspace');
 const Department = require('../models/Department');
 const User = require('../models/User');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
-const { expandEventOccurrences } = require('../services/calendarRecurrence.service');
-const { detectConflicts, findOptimalMeetingSlots } = require('../services/scheduling.service');
-const { syncEventReminders, getDueInAppReminders } = require('../services/reminder.service');
+const { expandEventOccurrences, validRule } = require('../services/calendarRecurrence.service');
+const { getDueInAppReminders } = require('../services/reminder.service');
 const { sendMail } = require('../services/mailer.service');
 const { DateTime } = require('luxon');
 const OrganizationHoliday = require('../models/OrganizationHoliday');
@@ -32,12 +31,51 @@ const calendarWriteLimiter = rateLimit({
     message: { message: 'Too many calendar requests. Please slow down.' }
 });
 
+// Recheck membership and role so stale JWTs cannot retain calendar access.
+router.use(authenticate, async (req, res, next) => {
+    const organization = getOrgId(req);
+    if (!mongoose.isObjectIdOrHexString(organization) || !mongoose.isObjectIdOrHexString(req.user.id)) {
+        return res.status(403).json({ message: 'An active organization account is required.' });
+    }
+    const caller = await User.findOne({ _id: req.user.id, organization, status: 'Active' }, 'department role name').lean();
+    if (!caller) return res.status(403).json({ message: 'Calendar access denied.' });
+    req.user.role = caller.role;
+    req.caller = caller;
+    req.calendarAdmin = ['Admin', 'Super Admin'].includes(caller.role);
+    next();
+});
+
+router.param('id', (req, res, next, id) => {
+    if (!mongoose.isObjectIdOrHexString(id)) return res.status(400).json({ message: 'Invalid record ID.' });
+    next();
+});
+
+function workspaceFilter(req) {
+    const query = { organization: getOrgId(req) };
+    if (!req.calendarAdmin) query.$or = [{ owner: req.user.id }, { members: req.user.id }];
+    return query;
+}
+
+router.get('/options', async (req, res) => {
+    const organization = getOrgId(req);
+    const [workspaces, departments, users] = await Promise.all([
+        Workspace.find(workspaceFilter(req), req.calendarAdmin ? 'name owner members' : 'name').lean(),
+        Department.find(req.calendarAdmin ? { organization } : { organization, _id: req.caller.department || null }, 'name').lean(),
+        req.calendarAdmin ? User.find({ organization, status: 'Active' }, 'name email department').lean() : []
+    ]);
+    res.json({ currentUser: req.caller, workspaces, departments, users });
+});
+
 function getOrgId(req) {
     return req.user.organizationId || null;
 }
 
 function getUserId(req) {
     return (req.user.id || req.user._id).toString();
+}
+
+function validDay(value) {
+    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && DateTime.fromISO(value).isValid;
 }
 
 function isValidHttpUrl(val) {
@@ -50,8 +88,16 @@ async function notifyAttendeesByEmail(eventDoc, actionLabel) {
     try {
         const ids = (eventDoc.attendees || []).map((a) => a.user);
         if (!ids.length) return;
-        const users = await User.find({ _id: { $in: ids } }, 'email name').lean();
-        const startStr = new Date(eventDoc.startTime).toUTCString();
+        const recipients = { organization: eventDoc.organization, status: 'Active', _id: { $in: ids } };
+        if (eventDoc.scope === 'department') recipients.department = eventDoc.department;
+        if (eventDoc.scope === 'workspace') {
+            const ws = await Workspace.findOne({ organization: eventDoc.organization, _id: eventDoc.workspace }).lean();
+            if (!ws) return;
+            recipients.$and = [{ _id: { $in: [ws.owner, ...ws.members] } }];
+        }
+        const users = await User.find(recipients, 'email').lean();
+        const startStr = eventDoc.allDay ? eventDoc.allDayStartDate :
+            DateTime.fromJSDate(eventDoc.startTime, { zone: eventDoc.timezone }).toFormat('ccc, dd LLL yyyy HH:mm ZZZZ');
         for (const u of users) {
             if (!u.email) continue;
             await sendMail({
@@ -69,13 +115,13 @@ async function notifyAttendeesByEmail(eventDoc, actionLabel) {
 // 1. FETCH EVENTS + TASK DEADLINES WITHIN DATE RANGE
 // ============================================================================
 
-router.get('/events', authenticate, async (req, res) => {
+router.get('/events', async (req, res) => {
     try {
         const orgId = getOrgId(req);
         if (!orgId) return res.json({ events: [] });
 
         const userId = getUserId(req);
-        const isAdmin = req.user.role === 'Admin';
+        const isAdmin = req.calendarAdmin;
         const {
             start,
             end,
@@ -93,18 +139,12 @@ router.get('/events', authenticate, async (req, res) => {
         const rangeStart = start ? new Date(start) : new Date(Date.now() - 35 * 24 * 3600 * 1000);
         const rangeEnd = end ? new Date(end) : new Date(Date.now() + 45 * 24 * 3600 * 1000);
 
-        if (Number.isNaN(rangeStart.getTime()) || Number.isNaN(rangeEnd.getTime())) {
-            return res.status(400).json({ message: 'Invalid date range.' });
+        if (!(rangeEnd > rangeStart) || rangeEnd - rangeStart > 370 * 86400000) {
+            return res.status(400).json({ message: 'Choose a valid range of at most 370 days.' });
         }
 
-        const [caller, workspaces] = await Promise.all([
-            User.findById(userId, 'department').lean(),
-            Workspace.find(
-                isAdmin ? { organization: orgId } : { organization: orgId, $or: [{ owner: userId }, { members: userId }] },
-                '_id name'
-            ).lean()
-        ]);
-
+        const caller = req.caller;
+        const workspaces = await Workspace.find(workspaceFilter(req), '_id').lean();
         const authorizedWsIds = workspaces.map((w) => w._id);
         const authorizedWsSet = new Set(authorizedWsIds.map((id) => id.toString()));
         const callerDeptId = caller?.department ? caller.department.toString() : null;
@@ -121,18 +161,25 @@ router.get('/events', authenticate, async (req, res) => {
             }
         }
 
+        // All-day dates are floating calendar days, independent of the viewer's offset.
+        const dayStart = start ? DateTime.fromISO(start, { setZone: true }).toISODate() : rangeStart.toISOString().slice(0, 10);
+        const dayEnd = end ? DateTime.fromISO(end, { setZone: true }).toISODate() : rangeEnd.toISOString().slice(0, 10);
+        if (!dayStart || !dayEnd) return res.status(400).json({ message: 'Use ISO calendar dates.' });
+        const startUtc = new Date(dayStart);
+        const endUtc = new Date(dayEnd);
         // Build MongoDB date-range + authorization filter
         const query = {
             organization: new mongoose.Types.ObjectId(orgId),
             status: 'Scheduled',
             $or: [
-                { rruleString: null, startTime: { $lt: rangeEnd }, endTime: { $gt: rangeStart } },
-                { rruleString: { $ne: null }, startTime: { $lt: rangeEnd } }
+                { rruleString: null, startTime: { $lt: new Date(+rangeEnd + 86400000) }, endTime: { $gt: new Date(+rangeStart - 86400000) } },
+                { rruleString: { $ne: null }, startTime: { $lt: new Date(+rangeEnd + 86400000) } },
+                { exceptions: { $elemMatch: { startTime: { $lt: rangeEnd }, endTime: { $gt: rangeStart } } } }
             ]
         };
 
         if (category && category !== 'ALL') {
-            query.category = category;
+            query.category = String(category);
         }
         if (workspaceId && workspaceId !== 'ALL' && mongoose.Types.ObjectId.isValid(workspaceId)) {
             query.workspace = new mongoose.Types.ObjectId(workspaceId);
@@ -141,46 +188,44 @@ router.get('/events', authenticate, async (req, res) => {
             query.department = new mongoose.Types.ObjectId(departmentId);
         }
 
+        // Apply visibility before populating identities or expanding a series.
+        const participant = [{ organizer: userId }, { 'attendees.user': userId }];
+        query.$and = [
+            { $or: [{ visibility: { $ne: 'private' } }, ...participant] },
+            { $or: [{ scope: { $ne: 'personal' } }, ...participant] }
+        ];
+        if (!isAdmin) {
+            query.$and.push({ $or: [
+                { scope: { $in: ['personal', 'organization'] } },
+                { scope: 'workspace', workspace: { $in: authorizedWsIds } },
+                ...(callerDeptId ? [{ scope: 'department', department: callerDeptId }] : [])
+            ] });
+        }
         const rawEvents = await CalendarEvent.find(query)
-            .populate('organizer', 'name email avatarUrl')
-            .populate('attendees.user', 'name email avatarUrl')
-            .populate('workspace', 'name')
-            .populate('department', 'name color')
+            .populate({ path: 'organizer', select: 'name email avatarUrl', match: { organization: orgId } })
+            .populate({ path: 'attendees.user', select: 'name email avatarUrl', match: { organization: orgId } })
+            .populate({ path: 'workspace', select: 'name', match: { organization: orgId } })
+            .populate({ path: 'department', select: 'name color', match: { organization: orgId } })
             .lean();
 
-        const q = search.trim().toLowerCase();
+        const q = String(search).trim().toLowerCase();
         const expandedResults = [];
         const seenOccurrenceIds = new Set();
 
         for (const ev of rawEvents) {
+            ev.attendees = ev.attendees.filter(a => a.user);
             const orgStr = ev.organizer?._id?.toString() || ev.organizer?.toString();
             const isOrganizer = orgStr === userId;
             const myAttendee = (ev.attendees || []).find((a) => (a.user?._id || a.user).toString() === userId);
             const isAttendee = Boolean(myAttendee);
 
-            // Strict visibility & scope authorization
-            if (ev.visibility === 'private' && !isOrganizer && !isAttendee) continue;
-
-            if (ev.scope === 'personal' && !isOrganizer && !isAttendee) continue;
-            if (ev.scope === 'workspace') {
-                const wsId = ev.workspace?._id?.toString() || ev.workspace?.toString();
-                if (!isAdmin && !isOrganizer && !isAttendee && (!wsId || !authorizedWsSet.has(wsId))) continue;
-            }
-            if (ev.scope === 'department') {
-                const dId = ev.department?._id?.toString() || ev.department?.toString();
-                if (!isAdmin && !isOrganizer && !isAttendee && (!callerDeptId || dId !== callerDeptId)) continue;
-            }
-
             // Scope-specific filtering
             if (scope === 'personal') {
-                const isApplicableOrg = ev.scope === 'organization' && ev.visibility !== 'private';
-                if (!isOrganizer && !isAttendee && !isApplicableOrg) continue;
+                if (!isOrganizer && !isAttendee) continue;
             } else if (scope === 'workspace') {
-                const hasWs = Boolean(ev.workspace?._id || ev.workspace);
-                if (ev.scope !== 'workspace' && !hasWs) continue;
+                if (ev.scope !== 'workspace') continue;
             } else if (scope === 'department') {
-                const hasDept = Boolean(ev.department?._id || ev.department);
-                if (ev.scope !== 'department' && !hasDept) continue;
+                if (ev.scope !== 'department') continue;
             } else if (scope === 'organization') {
                 if (ev.scope !== 'organization' || ev.visibility === 'private') continue;
             }
@@ -196,7 +241,7 @@ router.get('/events', authenticate, async (req, res) => {
                 if (!hasAtt) continue;
             }
 
-            const occurrences = expandEventOccurrences(ev, rangeStart, rangeEnd);
+            const occurrences = expandEventOccurrences(ev, ev.allDay ? startUtc : rangeStart, ev.allDay ? endUtc : rangeEnd);
             for (const occ of occurrences) {
                 if (seenOccurrenceIds.has(occ.occurrenceId)) continue;
                 seenOccurrenceIds.add(occ.occurrenceId);
@@ -206,17 +251,18 @@ router.get('/events', authenticate, async (req, res) => {
                     const matchLoc = (occ.location || '').toLowerCase().includes(q);
                     if (!matchTitle && !matchDesc && !matchLoc) continue;
                 }
+                delete occ.exceptions;
                 expandedResults.push({
                     ...occ,
                     sourceType: 'event',
                     myRsvp: myAttendee ? myAttendee.rsvp : (isOrganizer ? 'Accepted' : null),
-                    canEdit: isAdmin
+                    canEdit: isAdmin && (ev.scope !== 'personal' && ev.visibility !== 'private' || isOrganizer)
                 });
             }
         }
 
         // My Calendar: include user's own scheduled leave periods (unavailability)
-        if ((scope === 'all' || scope === 'personal') && (category === '' || category === 'ALL' || category === 'Personal Event')) {
+        if (ownership === 'all' && rsvp === 'all' && !query.workspace && !query.department && (scope === 'all' || scope === 'personal') && (category === '' || category === 'ALL' || category === 'Personal Event')) {
             const wh = await EmployeeWorkingHours.findOne({ organization: orgId, user: userId }, 'leavePeriods timezone').lean();
             for (const lp of (wh?.leavePeriods || [])) {
                 const ls = new Date(lp.startDate);
@@ -245,7 +291,7 @@ router.get('/events', authenticate, async (req, res) => {
 
         // Integrate Task Deadlines directly from Task collection (Single Source of Truth)
         // Organization and Department calendars exclude individual task deadlines.
-        const shouldIncludeTasks = includeTasks !== 'false' &&
+        const shouldIncludeTasks = includeTasks !== 'false' && ownership === 'all' && rsvp === 'all' && !query.department &&
             (category === '' || category === 'ALL' || category === 'Task Deadline') &&
             (scope === 'all' || scope === 'personal' || scope === 'workspace');
 
@@ -254,9 +300,9 @@ router.get('/events', authenticate, async (req, res) => {
                 workspace: workspaceId && workspaceId !== 'ALL' && authorizedWsSet.has(workspaceId)
                     ? new mongoose.Types.ObjectId(workspaceId)
                     : { $in: authorizedWsIds },
-                dueDate: { $ne: null, $gte: rangeStart, $lt: rangeEnd }
+                dueDate: { $ne: null, $gte: startUtc, $lt: endUtc }
             };
-            if (scope === 'personal' || ownership === 'mine') {
+            if (scope === 'personal') {
                 taskFilter.assignedTo = new mongoose.Types.ObjectId(userId);
             } else if (attendeeId && attendeeId !== 'ALL' && mongoose.Types.ObjectId.isValid(attendeeId)) {
                 taskFilter.assignedTo = new mongoose.Types.ObjectId(attendeeId);
@@ -264,12 +310,11 @@ router.get('/events', authenticate, async (req, res) => {
 
             const [tasks, holInfo] = await Promise.all([
                 Task.find(taskFilter)
-                    .populate('assignedTo', 'name email avatarUrl')
+                    .populate({ path: 'assignedTo', select: 'name email avatarUrl', match: { organization: orgId } })
                     .populate('workspace', 'name owner')
                     .lean(),
                 getNonWorkingHolidayMap({ organizationId: orgId, rangeStart, rangeEnd })
             ]);
-            const orgTz = holInfo?.settings?.timezone || 'UTC';
             const nwMap = holInfo?.map || new Map();
 
             for (const t of tasks) {
@@ -278,9 +323,8 @@ router.get('/events', authenticate, async (req, res) => {
                 if (seenOccurrenceIds.has(occId)) continue;
                 seenOccurrenceIds.add(occId);
                 const due = new Date(t.dueDate);
-                const endDue = new Date(due.getTime() + 60 * 60 * 1000);
-                const isWsOwner = t.workspace?.owner && t.workspace.owner.toString() === userId;
-                const dueDateStr = DateTime.fromJSDate(due, { zone: orgTz }).toISODate();
+                const endDue = new Date(+due + 86400000);
+                const dueDateStr = due.toISOString().slice(0, 10);
                 const holsOnDue = nwMap.get(dueDateStr) || [];
                 expandedResults.push({
                     _id: t._id,
@@ -292,8 +336,8 @@ router.get('/events', authenticate, async (req, res) => {
                     startTime: due,
                     endTime: endDue,
                     allDay: true,
-                    allDayStartDate: due.toISOString().slice(0, 10),
-                    allDayEndDate: new Date(due.getTime() + 24 * 3600 * 1000).toISOString().slice(0, 10),
+                    allDayStartDate: dueDateStr,
+                    allDayEndDate: endDue.toISOString().slice(0, 10),
                     taskStatus: t.status,
                     taskPriority: t.priority,
                     assignedTo: t.assignedTo || null,
@@ -301,7 +345,7 @@ router.get('/events', authenticate, async (req, res) => {
                     holidayWarning: holsOnDue.length
                         ? { title: holsOnDue[0].title, date: holsOnDue[0].date, holidayType: holsOnDue[0].holidayType }
                         : null,
-                    canEdit: isAdmin || isWsOwner
+                    canEdit: false
                 });
             }
         }
@@ -315,305 +359,135 @@ router.get('/events', authenticate, async (req, res) => {
 });
 
 // ============================================================================
-// 2. CREATE EVENT
+// 2. CREATE AND UPDATE EVENTS
 // ============================================================================
 
-router.post('/events', authenticate, authorizeRoles('Admin'), calendarWriteLimiter, async (req, res) => {
-    try {
-        const orgId = getOrgId(req);
-        if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
+const eventAdmin = authorizeRoles('Admin', 'Super Admin');
 
-        const userId = getUserId(req);
-        const isAdmin = req.user.role === 'Admin';
-        const {
-            title,
-            description = '',
-            category = 'Meeting',
-            startTime,
-            endTime,
-            timezone = 'UTC',
-            allDay = false,
-            allDayStartDate = null,
-            allDayEndDate = null,
-            scope = 'personal',
-            visibility = 'workspace',
-            workspaceId = null,
-            departmentId = null,
-            attendeeIds = [],
-            location = '',
-            meetingLink = '',
-            rruleString = null,
-            reminders = [{ minutesBefore: 15 }],
-            confirmConflict = false
-        } = req.body;
+async function editableEvent(req) {
+    return CalendarEvent.findOne({
+        _id: req.params.id, organization: getOrgId(req), status: 'Scheduled',
+        $or: [{ organizer: req.user.id }, { scope: { $ne: 'personal' }, visibility: { $ne: 'private' } }]
+    });
+}
 
-        if (!title || !title.trim()) {
-            return res.status(400).json({ message: 'Event title is required.' });
-        }
-        if (!startTime || !endTime) {
-            return res.status(400).json({ message: 'Start and end date/time are required.' });
-        }
-        const startDt = new Date(startTime);
-        const endDt = new Date(endTime);
-        if (Number.isNaN(startDt.getTime()) || Number.isNaN(endDt.getTime()) || endDt <= startDt) {
-            return res.status(400).json({ message: 'End time must be after start time.' });
-        }
-        if (!isValidHttpUrl(meetingLink)) {
-            return res.status(400).json({ message: 'Meeting link must be a valid http(s) URL.' });
-        }
-
-        // Enforce scope RBAC
-        if ((scope === 'organization' || scope === 'department') && !isAdmin) {
-            return res.status(403).json({ message: 'Only administrators can create organization or department events.' });
-        }
-        if (scope === 'workspace' && !workspaceId) {
-            return res.status(400).json({ message: 'Please select a workspace for workspace-scoped events.' });
-        }
-        if (scope === 'department' && !departmentId) {
-            return res.status(400).json({ message: 'Please select a department for department-scoped events.' });
-        }
-
-        let validWorkspace = null;
-        if (workspaceId) {
-            const ws = await Workspace.findOne({ _id: workspaceId, organization: orgId });
-            if (!ws) return res.status(404).json({ message: 'Workspace not found.' });
-            const isMember = ws.owner.toString() === userId || ws.members.some((m) => m.toString() === userId);
-            if (!isAdmin && !isMember) {
-                return res.status(403).json({ message: 'You are not a member of this workspace.' });
-            }
-            validWorkspace = ws._id;
-        }
-
-        let validDept = null;
-        if (departmentId) {
-            const dept = await Department.findOne({ _id: departmentId, organization: orgId });
-            if (!dept) return res.status(404).json({ message: 'Department not found.' });
-            validDept = dept._id;
-        }
-
-        // Validate attendees belong to same organization
-        const uniqueAttIds = Array.from(new Set((Array.isArray(attendeeIds) ? attendeeIds : []).map(String)))
-            .filter((id) => mongoose.Types.ObjectId.isValid(id) && id !== userId);
-
-        let attendees = [];
-        if (uniqueAttIds.length) {
-            const validUsers = await User.find(
-                { _id: { $in: uniqueAttIds }, organization: orgId, status: { $ne: 'Deactivated' } },
-                '_id'
-            ).lean();
-            attendees = validUsers.map((u) => ({ user: u._id, rsvp: 'Pending' }));
-        }
-
-        // Backend conflict detection
-        const usersToCheck = [userId, ...attendees.map((a) => a.user.toString())];
-        const conflictCheck = await detectConflicts({
-            organizationId: orgId,
-            userIds: usersToCheck,
-            startTime: startDt,
-            endTime: endDt
-        });
-
-        if ((conflictCheck.hasHardConflicts || conflictCheck.hasHolidayWarning) && !confirmConflict) {
-            return res.status(409).json({
-                conflictWarning: true,
-                message: conflictCheck.hasHolidayWarning && !conflictCheck.hasHardConflicts
-                    ? 'Selected date falls on an organization non-working holiday.'
-                    : 'Scheduling conflict detected with existing events or leave.',
-                conflicts: conflictCheck.conflicts
-            });
-        }
-
-        const eventDoc = await CalendarEvent.create({
-            organization: orgId,
-            organizer: userId,
-            title: title.trim(),
-            description: String(description).trim(),
-            category,
-            startTime: startDt,
-            endTime: endDt,
-            timezone: timezone || 'UTC',
-            allDay: Boolean(allDay),
-            allDayStartDate: allDay ? allDayStartDate : null,
-            allDayEndDate: allDay ? allDayEndDate : null,
-            scope,
-            visibility,
-            workspace: validWorkspace,
-            department: validDept,
-            attendees,
-            location: String(location).trim(),
-            meetingLink: String(meetingLink).trim(),
-            rruleString: rruleString ? String(rruleString).trim() : null,
-            reminders: Array.isArray(reminders) ? reminders : [{ minutesBefore: 15 }]
-        });
-
-        await syncEventReminders(eventDoc);
-        notifyAttendeesByEmail(eventDoc, 'New Invitation');
-
-        const populated = await CalendarEvent.findById(eventDoc._id)
-            .populate('organizer', 'name email avatarUrl')
-            .populate('attendees.user', 'name email avatarUrl')
-            .populate('workspace', 'name')
-            .populate('department', 'name color')
-            .lean();
-
-        return res.status(201).json({
-            message: 'Event created successfully.',
-            event: populated,
-            warnings: conflictCheck.conflicts
-        });
-    } catch (error) {
-        console.error('Create calendar event error:', error);
-        return res.status(500).json({ message: 'Failed to create event.' });
+async function validateAudience(event, body) {
+    const organization = event.organization;
+    const users = { organization, status: 'Active' };
+    const workspace = body.workspaceId === undefined ? event.workspace : body.workspaceId;
+    const department = body.departmentId === undefined ? event.department : body.departmentId;
+    event.workspace = null;
+    event.department = null;
+    if (event.scope === 'workspace') {
+        if (!mongoose.isObjectIdOrHexString(workspace)) return 'Select a workspace.';
+        const ws = await Workspace.findOne({ _id: workspace, organization }, 'owner members').lean();
+        if (!ws) return 'Workspace unavailable.';
+        event.workspace = ws._id;
+        users._id = { $in: [ws.owner, ...ws.members] };
     }
-});
-
-// ============================================================================
-// 3. UPDATE / RESCHEDULE EVENT (SINGLE OCCURRENCE OR SERIES)
-// ============================================================================
-
-router.patch('/events/:id', authenticate, authorizeRoles('Admin'), calendarWriteLimiter, async (req, res) => {
-    try {
-        const orgId = getOrgId(req);
-        const userId = getUserId(req);
-        const isAdmin = req.user.role === 'Admin';
-
-        const eventDoc = await CalendarEvent.findOne({ _id: req.params.id, organization: orgId });
-        if (!eventDoc) return res.status(404).json({ message: 'Event not found.' });
-
-        if (eventDoc.organizer.toString() !== userId && !isAdmin) {
-            return res.status(403).json({ message: 'Only the organizer or an administrator can modify this event.' });
+    if (event.scope === 'department') {
+        if (!mongoose.isObjectIdOrHexString(department) || !await Department.exists({ _id: department, organization })) {
+            return 'Select a valid department.';
         }
-
-        const {
-            editMode = 'series', // 'single' | 'series'
-            occurrenceDate = null,
-            title,
-            description,
-            category,
-            startTime,
-            endTime,
-            timezone,
-            allDay,
-            location,
-            meetingLink,
-            rruleString,
-            attendeeIds,
-            reminders,
-            confirmConflict = false
-        } = req.body;
-
-        if (meetingLink !== undefined && !isValidHttpUrl(meetingLink)) {
-            return res.status(400).json({ message: 'Meeting link must be a valid http(s) URL.' });
-        }
-
-        if (editMode === 'single' && eventDoc.rruleString && occurrenceDate) {
-            const nextStart = startTime ? new Date(startTime) : eventDoc.startTime;
-            const nextEnd = endTime ? new Date(endTime) : eventDoc.endTime;
-            if (nextEnd <= nextStart) {
-                return res.status(400).json({ message: 'End time must be after start time.' });
-            }
-
-            const idx = eventDoc.exceptions.findIndex((ex) => ex.occurrenceDate === occurrenceDate);
-            const exPayload = {
-                occurrenceDate,
-                status: 'modified',
-                title: title !== undefined ? String(title).trim() : eventDoc.title,
-                description: description !== undefined ? String(description).trim() : eventDoc.description,
-                startTime: nextStart,
-                endTime: nextEnd,
-                location: location !== undefined ? String(location).trim() : eventDoc.location,
-                meetingLink: meetingLink !== undefined ? String(meetingLink).trim() : eventDoc.meetingLink
-            };
-            if (idx >= 0) eventDoc.exceptions[idx] = exPayload;
-            else eventDoc.exceptions.push(exPayload);
-
-            await eventDoc.save();
-            return res.json({ message: 'Occurrence updated.', event: eventDoc });
-        }
-
-        // Series / standalone edit
-        const nextStart = startTime ? new Date(startTime) : eventDoc.startTime;
-        const nextEnd = endTime ? new Date(endTime) : eventDoc.endTime;
-        if (nextEnd <= nextStart) {
-            return res.status(400).json({ message: 'End time must be after start time.' });
-        }
-
-        if (startTime || endTime) {
-            const usersToCheck = [
-                eventDoc.organizer.toString(),
-                ...(eventDoc.attendees || []).filter((a) => a.rsvp !== 'Declined').map((a) => a.user.toString())
-            ];
-            const conflictCheck = await detectConflicts({
-                organizationId: orgId,
-                userIds: usersToCheck,
-                startTime: nextStart,
-                endTime: nextEnd,
-                excludeEventId: eventDoc._id
-            });
-            if ((conflictCheck.hasHardConflicts || conflictCheck.hasHolidayWarning) && !confirmConflict) {
-                return res.status(409).json({
-                    conflictWarning: true,
-                    message: conflictCheck.hasHolidayWarning && !conflictCheck.hasHardConflicts
-                        ? 'Rescheduling falls on an organization non-working holiday.'
-                        : 'Rescheduling creates a scheduling conflict.',
-                    conflicts: conflictCheck.conflicts
-                });
-            }
-        }
-
-        if (title !== undefined && title.trim()) eventDoc.title = title.trim();
-        if (description !== undefined) eventDoc.description = String(description).trim();
-        if (category !== undefined) eventDoc.category = category;
-        eventDoc.startTime = nextStart;
-        eventDoc.endTime = nextEnd;
-        if (timezone !== undefined) eventDoc.timezone = timezone;
-        if (allDay !== undefined) eventDoc.allDay = Boolean(allDay);
-        if (location !== undefined) eventDoc.location = String(location).trim();
-        if (meetingLink !== undefined) eventDoc.meetingLink = String(meetingLink).trim();
-        if (rruleString !== undefined) eventDoc.rruleString = rruleString || null;
-        if (Array.isArray(reminders)) eventDoc.reminders = reminders;
-
-        if (Array.isArray(attendeeIds)) {
-            const validUsers = await User.find(
-                { _id: { $in: attendeeIds.filter((id) => mongoose.Types.ObjectId.isValid(id)) }, organization: orgId, status: { $ne: 'Deactivated' } },
-                '_id'
-            ).lean();
-            const existingMap = new Map((eventDoc.attendees || []).map((a) => [a.user.toString(), a]));
-            eventDoc.attendees = validUsers
-                .filter((u) => u._id.toString() !== eventDoc.organizer.toString())
-                .map((u) => existingMap.get(u._id.toString()) || { user: u._id, rsvp: 'Pending' });
-        }
-
-        await eventDoc.save();
-        await syncEventReminders(eventDoc);
-        notifyAttendeesByEmail(eventDoc, 'Event Updated');
-
-        return res.json({ message: 'Event updated successfully.', event: eventDoc });
-    } catch (error) {
-        console.error('Update event error:', error);
-        return res.status(500).json({ message: 'Failed to update event.' });
+        event.department = department;
+        users.department = department;
     }
-});
+    const previous = new Map(event.attendees.map(a => [String(a.user), a]));
+    const ids = body.attendeeIds ?? [...previous.keys()];
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string' && mongoose.isObjectIdOrHexString(id))) {
+        return 'Invalid attendees.';
+    }
+    const invited = [...new Set(ids)].filter(id => id !== String(event.organizer));
+    if (invited.length && await User.countDocuments({ ...users, $and: [{ _id: { $in: invited } }] }) !== invited.length) {
+        return 'Choose active attendees within the selected calendar.';
+    }
+    event.attendees = invited.map(id => previous.get(id) || { user: id, rsvp: 'Pending' });
+}
+
+async function saveEvent(req, res) {
+    const body = req.body || {};
+    const creating = !req.params.id;
+    const event = creating ? new CalendarEvent({ organization: getOrgId(req), organizer: req.user.id }) : await editableEvent(req);
+    if (!event) return res.status(404).json({ message: 'Event unavailable.' });
+    const invalid = message => res.status(400).json({ message });
+    if (body.reminders !== undefined && (!Array.isArray(body.reminders) ||
+        body.reminders.some(r => !Number.isInteger(r?.minutesBefore)))) return invalid('Choose valid reminder times.');
+    if (body.editMode && !['series', 'single'].includes(body.editMode)) return invalid('Invalid edit mode.');
+    const single = body.editMode === 'single';
+    if (single && (!event.rruleString || !validDay(body.occurrenceDate))) return invalid('Select a recurring occurrence.');
+    let target = event;
+    if (single) {
+        const day = DateTime.fromISO(body.occurrenceDate, { zone: event.allDay ? 'UTC' : event.timezone });
+        const original = expandEventOccurrences({ ...event.toObject(), exceptions: [] },
+            day.toJSDate(), day.plus({ days: 1 }).toJSDate()).find(o => o.occurrenceDate === body.occurrenceDate);
+        if (!original) return invalid('This occurrence is outside the series.');
+        const previous = event.exceptions.find(ex => ex.occurrenceDate === body.occurrenceDate);
+        target = { occurrenceDate: body.occurrenceDate, startTime: original.startTime, endTime: original.endTime,
+            ...previous?.toObject(), status: 'modified' };
+    }
+    for (const key of ['title', 'description', 'location', 'meetingLink']) {
+        if (body[key] !== undefined) target[key] = String(body[key]).trim();
+    }
+    if (!isValidHttpUrl(target.meetingLink)) return invalid('Use an HTTP or HTTPS meeting link.');
+    if (!single) {
+        for (const key of ['scope', 'visibility', 'category', 'timezone', 'allDay', 'rruleString', 'reminders']) {
+            if (body[key] !== undefined) event[key] = body[key];
+        }
+        if (!event.title) return invalid('Enter a title.');
+        if (['Task Deadline', 'Holiday'].includes(event.category)) return invalid('Use the board or holiday settings for this category.');
+        if (!DateTime.now().setZone(event.timezone).isValid) return invalid('Enter a valid timezone.');
+        if (event.rruleString && !validRule(event.rruleString)) return invalid('Choose a supported recurrence.');
+        const problem = await validateAudience(event, body);
+        if (problem) return invalid(problem);
+    }
+    for (const key of ['start', 'end']) {
+        const time = key + 'Time';
+        const day = 'allDay' + (key === 'start' ? 'Start' : 'End') + 'Date';
+        if (event.allDay) {
+            const value = body[day] ?? (body[time] ? String(body[time]).slice(0, 10) : target[time]?.toISOString().slice(0, 10));
+            if (!validDay(value)) return invalid('Choose valid all-day dates.');
+            target[time] = new Date(value);
+            if (!single) event[day] = value;
+        } else {
+            if (!single) event[day] = null;
+            if (body[time] !== undefined) target[time] = new Date(body[time]);
+        }
+    }
+    if (!target.startTime || !target.endTime || !(target.endTime > target.startTime)) return invalid('End must be after start.');
+    if (single) {
+        event.exceptions = event.exceptions.filter(ex => ex.occurrenceDate !== body.occurrenceDate);
+        event.exceptions.push(target);
+    } else if (!event.rruleString) event.exceptions = [];
+    if (event.rruleString && target.endTime - target.startTime > 366 * 86400000) {
+        return invalid('Recurring events cannot last more than a year per occurrence.');
+    }
+    try { await event.validate(); } catch (error) { return invalid(error.message); }
+    await event.save();
+    notifyAttendeesByEmail(event, creating ? 'New Invitation' : 'Event Updated');
+    res.status(creating ? 201 : 200).json({ event });
+}
+
+router.post('/events', eventAdmin, calendarWriteLimiter, saveEvent);
+router.patch('/events/:id', eventAdmin, calendarWriteLimiter, saveEvent);
 
 // ============================================================================
 // 4. CANCEL / DELETE EVENT (SINGLE OCCURRENCE OR SERIES)
 // ============================================================================
 
-router.delete('/events/:id', authenticate, authorizeRoles('Admin'), async (req, res) => {
+router.delete('/events/:id', authorizeRoles('Admin', 'Super Admin'), async (req, res) => {
     try {
-        const orgId = getOrgId(req);
-        const userId = getUserId(req);
-        const isAdmin = req.user.role === 'Admin';
-        const { editMode = 'series', occurrenceDate = null } = req.query;
-
-        const eventDoc = await CalendarEvent.findOne({ _id: req.params.id, organization: orgId });
-        if (!eventDoc) return res.status(404).json({ message: 'Event not found.' });
-
-        if (eventDoc.organizer.toString() !== userId && !isAdmin) {
-            return res.status(403).json({ message: 'Only the organizer or an administrator can cancel this event.' });
+        const { editMode = 'series', occurrenceDate } = req.query;
+        const eventDoc = await editableEvent(req);
+        if (!eventDoc) return res.status(404).json({ message: 'Event unavailable.' });
+        if (!['series', 'single', 'delete'].includes(editMode)) return res.status(400).json({ message: 'Invalid cancellation mode.' });
+        if (editMode === 'delete') {
+            await eventDoc.deleteOne();
+            await EventReminder.deleteMany({ event: eventDoc._id, organization: getOrgId(req) });
+            notifyAttendeesByEmail(eventDoc, 'Event Deleted');
+            return res.json({ message: 'Event deleted.' });
         }
-
-        if (editMode === 'single' && eventDoc.rruleString && occurrenceDate) {
+        if (editMode === 'single') {
+            if (!eventDoc.rruleString || !validDay(occurrenceDate)) return res.status(400).json({ message: 'Invalid occurrence.' });
             const idx = eventDoc.exceptions.findIndex((ex) => ex.occurrenceDate === occurrenceDate);
             const cancelEx = { occurrenceDate, status: 'cancelled' };
             if (idx >= 0) eventDoc.exceptions[idx] = cancelEx;
@@ -625,7 +499,7 @@ router.delete('/events/:id', authenticate, authorizeRoles('Admin'), async (req, 
         eventDoc.status = 'Cancelled';
         eventDoc.cancelledAt = new Date();
         await eventDoc.save();
-        await syncEventReminders(eventDoc);
+        await EventReminder.updateMany({ event: eventDoc._id, status: { $in: ['Pending', 'Sent'] } }, { $set: { status: 'Cancelled' } });
         notifyAttendeesByEmail(eventDoc, 'Event Cancelled');
 
         return res.json({ message: 'Event cancelled.' });
@@ -639,7 +513,7 @@ router.delete('/events/:id', authenticate, authorizeRoles('Admin'), async (req, 
 // 5. RSVP RESPONSE
 // ============================================================================
 
-router.post('/events/:id/rsvp', authenticate, async (req, res) => {
+router.post('/events/:id/rsvp', async (req, res) => {
     try {
         const orgId = getOrgId(req);
         const userId = getUserId(req);
@@ -652,15 +526,18 @@ router.post('/events/:id/rsvp', authenticate, async (req, res) => {
         const eventDoc = await CalendarEvent.findOne({ _id: req.params.id, organization: orgId, status: 'Scheduled' });
         if (!eventDoc) return res.status(404).json({ message: 'Event not found.' });
 
+        if (!req.calendarAdmin && (
+            (eventDoc.scope === 'department' && (!req.caller.department || !req.caller.department.equals(eventDoc.department))) ||
+            (eventDoc.scope === 'workspace' && !await Workspace.exists({ ...workspaceFilter(req), _id: eventDoc.workspace }))
+        )) return res.status(403).json({ message: 'Calendar access denied.' });
         const attendee = eventDoc.attendees.find((a) => a.user.toString() === userId);
         if (!attendee) {
             return res.status(403).json({ message: 'You are not listed as an attendee for this event.' });
         }
 
         attendee.rsvp = rsvp;
-        attendee.respondedAt = new Date();
+        attendee.respondedAt = rsvp === 'Pending' ? null : new Date();
         await eventDoc.save();
-        await syncEventReminders(eventDoc);
 
         return res.json({ message: `Invitation marked as ${rsvp}.`, rsvp });
     } catch (error) {
@@ -670,124 +547,22 @@ router.post('/events/:id/rsvp', authenticate, async (req, res) => {
 });
 
 // ============================================================================
-// 6. EMPLOYEE WORKING HOURS
-// ============================================================================
-
-router.get('/working-hours', authenticate, async (req, res) => {
-    try {
-        const orgId = getOrgId(req);
-        const userId = getUserId(req);
-        let wh = await EmployeeWorkingHours.findOne({ organization: orgId, user: userId }).lean();
-        if (!wh) {
-            wh = {
-                timezone: 'UTC',
-                weeklySchedule: EmployeeWorkingHours.DEFAULT_WEEKLY_SCHEDULE,
-                leavePeriods: []
-            };
-        }
-        return res.json({ workingHours: wh });
-    } catch (error) {
-        console.error('Get working hours error:', error);
-        return res.status(500).json({ message: 'Failed to load working hours.' });
-    }
-});
-
-router.put('/working-hours', authenticate, async (req, res) => {
-    try {
-        const orgId = getOrgId(req);
-        const userId = getUserId(req);
-        const { timezone = 'UTC', weeklySchedule, leavePeriods } = req.body;
-
-        const update = { timezone: String(timezone || 'UTC') };
-        if (Array.isArray(weeklySchedule) && weeklySchedule.length === 7) {
-            update.weeklySchedule = weeklySchedule.map((d) => ({
-                dayOfWeek: Number(d.dayOfWeek),
-                enabled: Boolean(d.enabled),
-                startTime: String(d.startTime || '09:00'),
-                endTime: String(d.endTime || '17:00')
-            }));
-        }
-        if (Array.isArray(leavePeriods)) {
-            update.leavePeriods = leavePeriods
-                .filter((lp) => lp.startDate && lp.endDate)
-                .map((lp) => ({
-                    startDate: new Date(lp.startDate),
-                    endDate: new Date(lp.endDate),
-                    reason: String(lp.reason || 'Leave').trim().slice(0, 140)
-                }));
-        }
-
-        const wh = await EmployeeWorkingHours.findOneAndUpdate(
-            { organization: orgId, user: userId },
-            { $set: update, $setOnInsert: { organization: orgId, user: userId } },
-            { upsert: true, new: true }
-        );
-
-        return res.json({ message: 'Working hours saved.', workingHours: wh });
-    } catch (error) {
-        console.error('Save working hours error:', error);
-        return res.status(500).json({ message: 'Failed to save working hours.' });
-    }
-});
-
-// ============================================================================
-// 7. SMART MEETING SCHEDULING ("FIND A TIME")
-// ============================================================================
-
-router.post('/smart-schedule', authenticate, authorizeRoles('Admin'), calendarWriteLimiter, async (req, res) => {
-    try {
-        const orgId = getOrgId(req);
-        if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
-
-        const userId = getUserId(req);
-        const {
-            attendeeIds = [],
-            durationMinutes = 30,
-            rangeStart,
-            rangeEnd,
-            timezone = 'UTC'
-        } = req.body;
-
-        const startDt = rangeStart ? new Date(rangeStart) : new Date();
-        const endDt = rangeEnd ? new Date(rangeEnd) : new Date(startDt.getTime() + 5 * 24 * 3600 * 1000);
-        if (Number.isNaN(startDt.getTime()) || Number.isNaN(endDt.getTime()) || endDt <= startDt) {
-            return res.status(400).json({ message: 'Valid preferred date range is required.' });
-        }
-
-        // Validate attendees belong to same organization
-        const validIds = (Array.isArray(attendeeIds) ? attendeeIds : []).filter((id) => mongoose.Types.ObjectId.isValid(id));
-        const orgUsers = await User.find(
-            { _id: { $in: validIds }, organization: orgId, status: { $ne: 'Deactivated' } },
-            '_id'
-        ).lean();
-
-        const result = await findOptimalMeetingSlots({
-            organizationId: orgId,
-            attendeeIds: orgUsers.map((u) => u._id),
-            organizerId: userId,
-            durationMinutes: Number(durationMinutes) || 30,
-            rangeStart: startDt,
-            rangeEnd: endDt,
-            organizerTimezone: timezone || 'UTC'
-        });
-
-        return res.json(result);
-    } catch (error) {
-        console.error('Smart schedule error:', error);
-        return res.status(500).json({ message: 'Failed to compute available meeting slots.' });
-    }
-});
-
-// ============================================================================
 // 8. PERSISTENT IN-APP REMINDERS
 // ============================================================================
 
-router.get('/reminders/due', authenticate, async (req, res) => {
+router.get('/reminders/due', async (req, res) => {
     try {
         const orgId = getOrgId(req);
         const userId = getUserId(req);
         if (!orgId) return res.json({ reminders: [] });
-        const reminders = await getDueInAppReminders(userId, orgId);
+        const access = req.calendarAdmin ? {} : {
+            $or: [
+                { scope: { $in: ['personal', 'organization'] } },
+                { scope: 'workspace', workspace: { $in: await Workspace.find(workspaceFilter(req)).distinct('_id') } },
+                ...(req.caller.department ? [{ scope: 'department', department: req.caller.department }] : [])
+            ]
+        };
+        const reminders = await getDueInAppReminders(userId, orgId, access);
         return res.json({ reminders });
     } catch (error) {
         console.error('Due reminders error:', error);
@@ -795,11 +570,11 @@ router.get('/reminders/due', authenticate, async (req, res) => {
     }
 });
 
-router.post('/reminders/:id/dismiss', authenticate, async (req, res) => {
+router.post('/reminders/:id/dismiss', async (req, res) => {
     try {
         const userId = getUserId(req);
         await EventReminder.updateOne(
-            { _id: req.params.id, user: userId },
+            { _id: req.params.id, organization: getOrgId(req), user: userId },
             { $set: { status: 'Dismissed' } }
         );
         return res.json({ message: 'Reminder dismissed.' });
@@ -812,7 +587,7 @@ router.post('/reminders/:id/dismiss', authenticate, async (req, res) => {
 // 9. ORGANIZATION HOLIDAYS & SETTINGS
 // ============================================================================
 
-router.get('/holidays/meta', authenticate, async (req, res) => {
+router.get('/holidays/meta', async (req, res) => {
     try {
         const countryCode = String(req.query.countryCode || '').trim().toUpperCase();
         const countries = getCountries();
@@ -824,7 +599,7 @@ router.get('/holidays/meta', authenticate, async (req, res) => {
     }
 });
 
-router.get('/holidays/settings', authenticate, async (req, res) => {
+router.get('/holidays/settings', async (req, res) => {
     try {
         const orgId = getOrgId(req);
         if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
@@ -836,10 +611,19 @@ router.get('/holidays/settings', authenticate, async (req, res) => {
     }
 });
 
-router.put('/holidays/settings', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+router.put('/holidays/settings', authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
     try {
         const orgId = getOrgId(req);
         if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
+        const country = req.body?.countryCode;
+        const region = req.body?.regionCode;
+        if ((country && !getCountries().some(c => c.code === country)) ||
+            (region && !getRegions(country).some(r => r.code === region))) {
+            return res.status(400).json({ message: 'Choose a valid country and region.' });
+        }
+        if (req.body?.timezone && !DateTime.now().setZone(req.body.timezone).isValid) {
+            return res.status(400).json({ message: 'Enter a valid timezone.' });
+        }
         const config = await updateOrganizationHolidayConfig(orgId, req.body || {});
         return res.json({ message: 'Holiday settings updated.', ...config });
     } catch (error) {
@@ -848,7 +632,7 @@ router.put('/holidays/settings', authenticate, authorizeRoles('Admin', 'Super Ad
     }
 });
 
-router.get('/holidays/check', authenticate, async (req, res) => {
+router.get('/holidays/check', async (req, res) => {
     try {
         const orgId = getOrgId(req);
         if (!orgId) return res.json({ holidays: [], nonWorkingHolidays: [] });
@@ -861,7 +645,7 @@ router.get('/holidays/check', authenticate, async (req, res) => {
     }
 });
 
-router.get('/holidays', authenticate, async (req, res) => {
+router.get('/holidays', async (req, res) => {
     try {
         const orgId = getOrgId(req);
         if (!orgId) return res.status(400).json({ message: 'Organization context required.' });
@@ -870,17 +654,21 @@ router.get('/holidays', authenticate, async (req, res) => {
         const now = new Date();
         const rangeStart = start ? new Date(start) : new Date(now.getFullYear(), 0, 1);
         const rangeEnd = end ? new Date(end) : new Date(now.getFullYear(), 11, 31, 23, 59, 59);
-        if (Number.isNaN(rangeStart.getTime()) || Number.isNaN(rangeEnd.getTime())) {
-            return res.status(400).json({ message: 'Invalid date range.' });
+        if (!(rangeEnd > rangeStart) || rangeEnd - rangeStart > 370 * 86400000) {
+            return res.status(400).json({ message: 'Choose a valid range of at most 370 days.' });
         }
 
-        const isAdmin = req.user.role === 'Admin' || req.user.role === 'Super Admin';
+        const isAdmin = req.calendarAdmin;
         const data = await getHolidaysForRange({
             organizationId: orgId,
             rangeStart,
             rangeEnd,
             includeDisabled: isAdmin && includeDisabled === 'true'
         });
+        const from = start && DateTime.fromISO(start, { setZone: true }).toISODate();
+        const until = end && DateTime.fromISO(end, { setZone: true });
+        const through = until && until.minus({ milliseconds: 1 }).toISODate();
+        data.holidays = data.holidays.filter(h => (!from || h.date >= from) && (!through || h.date <= through));
         return res.json(data);
     } catch (error) {
         console.error('Fetch holidays error:', error);
@@ -888,7 +676,7 @@ router.get('/holidays', authenticate, async (req, res) => {
     }
 });
 
-router.post('/holidays', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+router.post('/holidays', authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
     try {
         const orgId = getOrgId(req);
         const userId = getUserId(req);
@@ -898,7 +686,7 @@ router.post('/holidays', authenticate, authorizeRoles('Admin', 'Super Admin'), c
         if (!title || !String(title).trim()) {
             return res.status(400).json({ message: 'Holiday title is required.' });
         }
-        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+        if (!date || !validDay(date)) {
             return res.status(400).json({ message: 'Valid date (YYYY-MM-DD) is required.' });
         }
 
@@ -924,7 +712,7 @@ router.post('/holidays', authenticate, authorizeRoles('Admin', 'Super Admin'), c
     }
 });
 
-router.post('/holidays/override', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+router.post('/holidays/override', authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
     try {
         const orgId = getOrgId(req);
         const userId = getUserId(req);
@@ -932,7 +720,7 @@ router.post('/holidays/override', authenticate, authorizeRoles('Admin', 'Super A
 
         const { holidayKey, title, date, originalDate, holidayType, isNonWorkingDay, isExcluded, description } = req.body || {};
         if (!holidayKey) return res.status(400).json({ message: 'holidayKey is required.' });
-        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+        if (!date || !validDay(date)) {
             return res.status(400).json({ message: 'Valid date (YYYY-MM-DD) is required.' });
         }
 
@@ -953,7 +741,7 @@ router.post('/holidays/override', authenticate, authorizeRoles('Admin', 'Super A
         const doc = await OrganizationHoliday.findOneAndUpdate(
             { organization: orgId, holidayKey: updateFields.holidayKey },
             { $set: updateFields, $setOnInsert: { createdBy: userId } },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after', runValidators: true }
         );
 
         return res.json({ message: 'Holiday override saved.', holiday: doc });
@@ -963,7 +751,7 @@ router.post('/holidays/override', authenticate, authorizeRoles('Admin', 'Super A
     }
 });
 
-router.patch('/holidays/:id', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+router.patch('/holidays/:id', authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
     try {
         const orgId = getOrgId(req);
         const userId = getUserId(req);
@@ -973,7 +761,7 @@ router.patch('/holidays/:id', authenticate, authorizeRoles('Admin', 'Super Admin
         const { title, date, holidayType, isNonWorkingDay, isExcluded, description } = req.body || {};
         if (title !== undefined && String(title).trim()) doc.title = String(title).trim();
         if (date !== undefined) {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+            if (!validDay(date)) {
                 return res.status(400).json({ message: 'Valid date (YYYY-MM-DD) is required.' });
             }
             doc.date = String(date).trim();
@@ -992,7 +780,7 @@ router.patch('/holidays/:id', authenticate, authorizeRoles('Admin', 'Super Admin
     }
 });
 
-router.delete('/holidays/:id', authenticate, authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
+router.delete('/holidays/:id', authorizeRoles('Admin', 'Super Admin'), calendarWriteLimiter, async (req, res) => {
     try {
         const orgId = getOrgId(req);
         const deleted = await OrganizationHoliday.findOneAndDelete({ _id: req.params.id, organization: orgId });
@@ -1002,6 +790,12 @@ router.delete('/holidays/:id', authenticate, authorizeRoles('Admin', 'Super Admi
         console.error('Delete holiday error:', error);
         return res.status(500).json({ message: 'Failed to delete holiday.' });
     }
+});
+
+router.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    console.error('Calendar request failed', error);
+    res.status(500).json({ message: 'Calendar request failed. Refresh and try again.' });
 });
 
 module.exports = router;

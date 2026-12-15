@@ -175,7 +175,7 @@ async function updateOrganizationHolidayConfig(organizationId, updates = {}) {
     if (updates.includeOptionalHolidays !== undefined) allowed['calendarSettings.includeOptionalHolidays'] = Boolean(updates.includeOptionalHolidays);
     if (updates.optionalHolidaysAreWorking !== undefined) allowed['calendarSettings.optionalHolidaysAreWorking'] = Boolean(updates.optionalHolidaysAreWorking);
 
-    await Organization.findByIdAndUpdate(organizationId, { $set: allowed }, { new: true });
+    await Organization.findByIdAndUpdate(organizationId, { $set: allowed }, { runValidators: true });
     return getOrganizationHolidayConfig(organizationId);
 }
 
@@ -191,8 +191,8 @@ async function getHolidaysForRange({ organizationId, rangeStart, rangeEnd, inclu
     const startDateStr = startDt.toISODate();
     const endDateStr = endDt.toISODate();
 
-    const startYear = startDt.year;
-    const endYear = endDt.year;
+    const years = new Set();
+    for (let year = startDt.year; year <= endDt.year; year++) years.add(year);
 
     const orgHolidays = await OrganizationHoliday.find({ organization: organizationId }).lean();
     const overrideByKey = new Map();
@@ -201,6 +201,9 @@ async function getHolidaysForRange({ organizationId, rangeStart, rangeEnd, inclu
     for (const doc of orgHolidays) {
         if (doc.source === 'override' && doc.holidayKey) {
             overrideByKey.set(doc.holidayKey, doc);
+            if (doc.originalDate && doc.date >= startDateStr && doc.date <= endDateStr) {
+                years.add(Number(doc.originalDate.slice(0, 4)));
+            }
         } else if (doc.source === 'custom') {
             customList.push(doc);
         }
@@ -210,7 +213,7 @@ async function getHolidaysForRange({ organizationId, rangeStart, rangeEnd, inclu
 
     // 1. Auto-generated holidays for every year in range
     if (settings.countryCode) {
-        for (let y = startYear; y <= endYear; y++) {
+        for (const y of years) {
             const generated = generateYearHolidays(settings.countryCode, settings.regionCode, y);
             for (const g of generated) {
                 const ov = overrideByKey.get(g.holidayKey);
@@ -326,7 +329,7 @@ async function getNonWorkingHolidayMap({ organizationId, rangeStart, rangeEnd })
 async function checkDateHolidayStatus({ organizationId, date }) {
     const { settings } = await getOrganizationHolidayConfig(organizationId);
     const tz = settings.timezone || 'UTC';
-    const dt = DateTime.fromJSDate(new Date(date), { zone: tz });
+    const dt = DateTime.fromISO(String(date), { zone: tz });
     if (!dt.isValid) return { holidays: [], nonWorkingHolidays: [], dateStr: null };
 
     const dateStr = dt.toISODate();

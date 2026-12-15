@@ -65,31 +65,6 @@ export function sendEventRsvp(eventId, rsvp) {
     });
 }
 
-export function updateTaskDeadline(taskId, dueDate) {
-    return apiRequest(`/api/tasks/${taskId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ dueDate })
-    });
-}
-
-export function fetchWorkingHours() {
-    return apiRequest('/api/calendar/working-hours');
-}
-
-export function saveWorkingHours(payload) {
-    return apiRequest('/api/calendar/working-hours', {
-        method: 'PUT',
-        body: JSON.stringify(payload)
-    });
-}
-
-export function findSmartSlots(payload) {
-    return apiRequest('/api/calendar/smart-schedule', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-    });
-}
-
 export function fetchDueReminders() {
     return apiRequest('/api/calendar/reminders/due');
 }
