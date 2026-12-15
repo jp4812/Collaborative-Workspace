@@ -8,6 +8,7 @@ let dialogTrigger;
     const collapseButton = document.getElementById('collapseSidebar');
     const scrim = document.getElementById('sidebarScrim');
     const compact = matchMedia('(max-width: 900px)');
+    window.lucide?.createIcons();
     let profile = {};
     try {
         profile = JSON.parse(localStorage.getItem('user') || '{}');

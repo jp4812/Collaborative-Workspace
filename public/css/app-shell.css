@@ -13,7 +13,7 @@
     background: var(--nx-ground);
     transition: grid-template-columns 200ms ease;
 }
-.nx-app.nx-collapsed { --nx-rail: 76px; }
+.nx-app.nx-collapsed { --nx-rail: 68px; }
 .nx-app :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .nx-app .nx-sidebar :focus-visible { outline-color: #cac6fb; }
 .nx-sidebar {
@@ -42,8 +42,10 @@
     color: #e4e2fd; background: transparent; font-size: .875rem; font-weight: 600;
 }
 button.nx-nav-link { cursor: pointer; }
-.nx-nav-link i, .nx-nav-link .material-symbols-rounded { flex: none; width: 18px; text-align: center; font-size: 18px; }
-.nx-nav-link span, .nx-account-text strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-sidebar :is(.nx-nav-link, .nx-nav-icon) > :is(svg, [data-lucide], .material-symbols-rounded) {
+    flex: none; width: 18px; height: 18px; font-size: 18px; line-height: 1;
+}
+.nx-nav-label, .nx-account-text strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx-nav-link[aria-current] { color: white; background: #3b327b; }
 .nx-nav-note { padding: 6px; font-size: .8125rem; color: #e4e2fd; }
 .nx-account { margin-top: auto; padding-top: 12px; border-top: 1px solid #393659; min-width: 0; }
@@ -129,11 +131,25 @@ button.nx-nav-link { cursor: pointer; }
 .nx-app [hidden], .nx-app .hidden { display: none !important; }
 
 @media (min-width: 901px) {
-    .nx-collapsed .nx-sidebar-top { flex-direction: column; }
-    .nx-collapsed :is(.nx-brand span, .nx-org, .nx-nav-link span, .nx-group-heading, .nx-account-text, .nx-nav-note) { display: none !important; }
-    .nx-collapsed .nx-nav-group { margin-top: 10px; }
-    .nx-collapsed .nx-nav-link { justify-content: center; }
-    .nx-collapsed .nx-account { flex-direction: column; }
+    .nx-collapsed .nx-sidebar { padding-inline: 4px; z-index: 10; }
+    .nx-collapsed :is(.nx-sidebar-top, .nx-account) { flex-direction: column; flex: none; }
+    .nx-collapsed :is(.nx-brand-label, .nx-org, .nx-group-label, p.nx-group-heading, .nx-account-text, .nx-nav-note) {
+        display: none;
+    }
+    .nx-collapsed .nx-sidebar nav { padding: 4px 0; scrollbar-width: thin; }
+    .nx-collapsed .nx-nav-group { margin: 0; }
+    .nx-collapsed .nx-group-heading { justify-content: center; padding: 0; }
+    .nx-collapsed .nx-sidebar :is(.nx-nav-link, .nx-nav-icon, .nx-account-btn) {
+        flex: none; width: 40px; height: 40px; padding: 0; margin: 0 auto;
+        justify-content: center; gap: 0;
+    }
+    /* Keep the link name accessible and let its tooltip escape the scrolling nav. */
+    .nx-collapsed .nx-nav-label {
+        position: fixed; left: calc(var(--nx-rail) + 6px); pointer-events: none;
+        max-width: 20rem; padding: 6px 10px; border-radius: 6px;
+        background: var(--nx-sidebar); color: white; opacity: 0;
+    }
+    .nx-collapsed .nx-nav-link:is(:hover, :focus-visible) .nx-nav-label { opacity: 1; }
 }
 @media (max-width: 900px) {
     .nx-app { display: block; }
@@ -159,13 +175,6 @@ button.nx-nav-link { cursor: pointer; }
 }
 
 .nx-app #kanbanBoard.hidden, .nx-app #kanbanMobileTabs.hidden { display: none !important; }
-@media (min-width: 901px) {
-    .nx-collapsed .nx-workspaces:has(#toggleWorkspaceForm:not(.hidden)) .nx-group-heading {
-        display: flex !important; justify-content: center; padding-inline: 0;
-    }
-    .nx-collapsed .nx-workspaces .nx-group-heading span { display: none; }
-}
-
 .nx-app #analyticsResults > * + *, .nx-app #analyticsCharts > * + * { margin-top: 16px; }
 .nx-app #analyticsCharts .card { min-width: 0; }
 .nx-app #analyticsCharts h2, .nx-app #analyticsCharts h3 { text-transform: none; letter-spacing: normal; }

@@ -50,7 +50,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.error('Calendar init error:', err);
     } finally {
         if (typeof window.hideLoader === 'function') window.hideLoader();
-        if (window.lucide) window.lucide.createIcons();
     }
 });
 

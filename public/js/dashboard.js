@@ -117,7 +117,7 @@ async function fetchWorkspaces(preferredWorkspaceId = activeWorkspaceId) {
             item.setAttribute('aria-label', ws.name);
             item.dataset.workspaceId = ws._id;
             item.dataset.sidebarClose = '';
-            item.innerHTML = '<span aria-hidden="true" class="material-symbols-rounded">folder</span><span></span>';
+            item.innerHTML = '<span aria-hidden="true" class="material-symbols-rounded">folder</span><span class="nx-nav-label"></span>';
             item.lastElementChild.textContent = ws.name;
             item.addEventListener('click', () => {
                 selectWorkspace(ws);
