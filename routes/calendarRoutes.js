@@ -10,6 +10,7 @@ const Workspace = require('../models/Workspace');
 const Department = require('../models/Department');
 const User = require('../models/User');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
+const { readCache, writeCache, invalidateCache } = require('../services/cache.service');
 const { expandEventOccurrences, validRule } = require('../services/calendarRecurrence.service');
 const { getDueInAppReminders } = require('../services/reminder.service');
 const { sendMail } = require('../services/mailer.service');
@@ -31,17 +32,12 @@ const calendarWriteLimiter = rateLimit({
     message: { message: 'Too many calendar requests. Please slow down.' }
 });
 
-// Recheck membership and role so stale JWTs cannot retain calendar access.
-router.use(authenticate, async (req, res, next) => {
-    const organization = getOrgId(req);
-    if (!mongoose.isObjectIdOrHexString(organization) || !mongoose.isObjectIdOrHexString(req.user.id)) {
+// authenticate refreshes the caller's current organization, department and role.
+router.use(authenticate, (req, res, next) => {
+    if (!getOrgId(req)) {
         return res.status(403).json({ message: 'An active organization account is required.' });
     }
-    const caller = await User.findOne({ _id: req.user.id, organization, status: 'Active' }, 'department role name').lean();
-    if (!caller) return res.status(403).json({ message: 'Calendar access denied.' });
-    req.user.role = caller.role;
-    req.caller = caller;
-    req.calendarAdmin = ['Admin', 'Super Admin'].includes(caller.role);
+    req.calendarAdmin = ['Admin', 'Super Admin'].includes(req.user.role);
     next();
 });
 
@@ -165,6 +161,15 @@ router.get('/events', async (req, res) => {
         const dayStart = start ? DateTime.fromISO(start, { setZone: true }).toISODate() : rangeStart.toISOString().slice(0, 10);
         const dayEnd = end ? DateTime.fromISO(end, { setZone: true }).toISODate() : rangeEnd.toISOString().slice(0, 10);
         if (!dayStart || !dayEnd) return res.status(400).json({ message: 'Use ISO calendar dates.' });
+        const q = String(search).trim().toLowerCase();
+        const cache = await readCache('calendar', req.user, {
+            start: start || 'rolling-' + dayStart, end: end || 'rolling-' + dayEnd,
+            scope, workspaceId, departmentId, category, attendeeId, ownership, rsvp,
+            includeTasks, search: q, role: req.user.role, department: callerDeptId,
+            access: [...authorizedWsSet].sort().join(',')
+        });
+        if (cache.data) return res.json(cache.data);
+
         const startUtc = new Date(dayStart);
         const endUtc = new Date(dayEnd);
         // Build MongoDB date-range + authorization filter
@@ -208,7 +213,6 @@ router.get('/events', async (req, res) => {
             .populate({ path: 'department', select: 'name color', match: { organization: orgId } })
             .lean();
 
-        const q = String(search).trim().toLowerCase();
         const expandedResults = [];
         const seenOccurrenceIds = new Set();
 
@@ -351,6 +355,12 @@ router.get('/events', async (req, res) => {
         }
 
         expandedResults.sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
+        // Keep personal appointments, leave reasons and meeting credentials out of Redis.
+        const hasPrivateDetails = expandedResults.some(event =>
+            event.scope === 'personal' || event.visibility === 'private' ||
+            event.sourceType === 'leave' || event.meetingLink || event.series?.meetingLink
+        );
+        if (!hasPrivateDetails) await writeCache(cache, { events: expandedResults });
         return res.json({ events: expandedResults });
     } catch (error) {
         console.error('Calendar fetch events error:', error);
@@ -463,6 +473,7 @@ async function saveEvent(req, res) {
     }
     try { await event.validate(); } catch (error) { return invalid(error.message); }
     await event.save();
+    await invalidateCache(event.organization, 'event');
     notifyAttendeesByEmail(event, creating ? 'New Invitation' : 'Event Updated');
     res.status(creating ? 201 : 200).json({ event });
 }
@@ -482,6 +493,7 @@ router.delete('/events/:id', authorizeRoles('Admin', 'Super Admin'), async (req,
         if (!['series', 'single', 'delete'].includes(editMode)) return res.status(400).json({ message: 'Invalid cancellation mode.' });
         if (editMode === 'delete') {
             await eventDoc.deleteOne();
+            await invalidateCache(eventDoc.organization, 'event');
             await EventReminder.deleteMany({ event: eventDoc._id, organization: getOrgId(req) });
             notifyAttendeesByEmail(eventDoc, 'Event Deleted');
             return res.json({ message: 'Event deleted.' });
@@ -493,12 +505,14 @@ router.delete('/events/:id', authorizeRoles('Admin', 'Super Admin'), async (req,
             if (idx >= 0) eventDoc.exceptions[idx] = cancelEx;
             else eventDoc.exceptions.push(cancelEx);
             await eventDoc.save();
+            await invalidateCache(eventDoc.organization, 'event');
             return res.json({ message: 'Occurrence cancelled.' });
         }
 
         eventDoc.status = 'Cancelled';
         eventDoc.cancelledAt = new Date();
         await eventDoc.save();
+        await invalidateCache(eventDoc.organization, 'event');
         await EventReminder.updateMany({ event: eventDoc._id, status: { $in: ['Pending', 'Sent'] } }, { $set: { status: 'Cancelled' } });
         notifyAttendeesByEmail(eventDoc, 'Event Cancelled');
 
@@ -538,6 +552,7 @@ router.post('/events/:id/rsvp', async (req, res) => {
         attendee.rsvp = rsvp;
         attendee.respondedAt = rsvp === 'Pending' ? null : new Date();
         await eventDoc.save();
+        await invalidateCache(orgId, 'event');
 
         return res.json({ message: `Invitation marked as ${rsvp}.`, rsvp });
     } catch (error) {
@@ -625,6 +640,7 @@ router.put('/holidays/settings', authorizeRoles('Admin', 'Super Admin'), calenda
             return res.status(400).json({ message: 'Enter a valid timezone.' });
         }
         const config = await updateOrganizationHolidayConfig(orgId, req.body || {});
+        await invalidateCache(orgId, 'holiday');
         return res.json({ message: 'Holiday settings updated.', ...config });
     } catch (error) {
         console.error('Update holiday settings error:', error);
@@ -638,7 +654,10 @@ router.get('/holidays/check', async (req, res) => {
         if (!orgId) return res.json({ holidays: [], nonWorkingHolidays: [] });
         const { date } = req.query;
         if (!date) return res.status(400).json({ message: 'date query parameter is required.' });
+        const cache = await readCache('holidays', req.user, { date });
+        if (cache.data) return res.json(cache.data);
         const status = await checkDateHolidayStatus({ organizationId: orgId, date });
+        await writeCache(cache, status);
         return res.json(status);
     } catch (error) {
         return res.status(500).json({ message: 'Failed to check holiday status.' });
@@ -658,17 +677,22 @@ router.get('/holidays', async (req, res) => {
             return res.status(400).json({ message: 'Choose a valid range of at most 370 days.' });
         }
 
-        const isAdmin = req.calendarAdmin;
+        const showDisabled = req.calendarAdmin && includeDisabled === 'true';
+        const cache = await readCache('holidays', req.user, {
+            start, end, includeDisabled: showDisabled, year: rangeStart.getFullYear()
+        });
+        if (cache.data) return res.json(cache.data);
         const data = await getHolidaysForRange({
             organizationId: orgId,
             rangeStart,
             rangeEnd,
-            includeDisabled: isAdmin && includeDisabled === 'true'
+            includeDisabled: showDisabled
         });
         const from = start && DateTime.fromISO(start, { setZone: true }).toISODate();
         const until = end && DateTime.fromISO(end, { setZone: true });
         const through = until && until.minus({ milliseconds: 1 }).toISODate();
         data.holidays = data.holidays.filter(h => (!from || h.date >= from) && (!through || h.date <= through));
+        await writeCache(cache, data);
         return res.json(data);
     } catch (error) {
         console.error('Fetch holidays error:', error);
@@ -705,6 +729,7 @@ router.post('/holidays', authorizeRoles('Admin', 'Super Admin'), calendarWriteLi
             updatedBy: userId
         });
 
+        await invalidateCache(orgId, 'holiday');
         return res.status(201).json({ message: 'Custom holiday created.', holiday: doc });
     } catch (error) {
         console.error('Create custom holiday error:', error);
@@ -744,6 +769,7 @@ router.post('/holidays/override', authorizeRoles('Admin', 'Super Admin'), calend
             { upsert: true, returnDocument: 'after', runValidators: true }
         );
 
+        await invalidateCache(orgId, 'holiday');
         return res.json({ message: 'Holiday override saved.', holiday: doc });
     } catch (error) {
         console.error('Override holiday error:', error);
@@ -773,6 +799,7 @@ router.patch('/holidays/:id', authorizeRoles('Admin', 'Super Admin'), calendarWr
         doc.updatedBy = userId;
 
         await doc.save();
+        await invalidateCache(orgId, 'holiday');
         return res.json({ message: 'Holiday updated.', holiday: doc });
     } catch (error) {
         console.error('Update holiday error:', error);
@@ -785,6 +812,7 @@ router.delete('/holidays/:id', authorizeRoles('Admin', 'Super Admin'), calendarW
         const orgId = getOrgId(req);
         const deleted = await OrganizationHoliday.findOneAndDelete({ _id: req.params.id, organization: orgId });
         if (!deleted) return res.status(404).json({ message: 'Holiday not found.' });
+        await invalidateCache(orgId, 'holiday');
         return res.json({ message: deleted.source === 'override' ? 'Holiday override removed.' : 'Custom holiday deleted.' });
     } catch (error) {
         console.error('Delete holiday error:', error);

@@ -4,6 +4,7 @@ const dotenv = require('dotenv');
 const path = require('path');
 const User = require('./models/User');
 const Organization = require('./models/Organization');
+const { connectRedis } = require('./config/redis');
 
 dotenv.config();
 
@@ -110,6 +111,7 @@ mongoose
     .then(async () => {
         console.log(`Connected to MongoDB database: "${mongoose.connection.name}" at ${MONGO_URI}`);
         await seedInitialAdmin();
+        connectRedis();
         app.listen(PORT, () => {
             console.log(`Nexus Enterprise Server running at http://localhost:${PORT}`);
         });

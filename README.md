@@ -150,6 +150,7 @@ collaborative-workspace/
 
 * **Node.js:** v18.0.0 or higher
 * **MongoDB:** Local daemon on `mongodb://127.0.0.1:27017` or a MongoDB Atlas URI
+* **Redis (optional)** speeds up repeated reads. Nexus also runs with MongoDB alone.
 
 ### 2. Clone & Install
 
@@ -166,6 +167,7 @@ Create a `.env` file in the project root:
 ```env
 PORT=3000
 MONGO_URI=mongodb://127.0.0.1:27017/nexus
+REDIS_URL=
 JWT_SECRET=nexus_super_secret_enterprise_key_2026
 ROOT_ADMIN_EMAIL=superadmin@admin.nexus.in
 ROOT_ADMIN_PASSWORD=AdminRoot123!
@@ -191,6 +193,14 @@ node server.js
 ```
 
 The application will be live at `http://localhost:3000/signin.html`.
+
+### Optional Redis cache
+
+To use a local Redis server, set `REDIS_URL=redis://127.0.0.1:6379` in `.env` and restart Nexus. For a managed instance, use its Redis connection URL. Keep this value out of source control. Use a separate Redis database for each deployment.
+
+Nexus caches successful reads for **300 seconds**. Open the same board twice and check the server output for `Cache Miss` followed by `Cache Hit`. Moving a task should produce `Cache Invalidated` and refresh the board for all affected users. Redis errors fall back to MongoDB. To disable caching, clear `REDIS_URL` and restart the app.
+
+See [Redis caching](REDIS_PLAN.md) for the routes, keys and invalidation rules. Run `npm test` with `mongod` and `redis-server` on your PATH to test against temporary local databases. The Redis integration test skips when `redis-server` is absent.
 
 ---
 

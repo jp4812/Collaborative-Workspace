@@ -11,6 +11,7 @@ const Invitation = require('../models/Invitation');
 const TeamActivity = require('../models/TeamActivity');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
 const { logTeamActivity } = require('../services/activity.service');
+const { readCache, writeCache, invalidateCache } = require('../services/cache.service');
 
 const VALID_AVAILABILITY = ['Available', 'Busy', 'Focus Mode', 'On Leave'];
 const VALID_SKILL_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert'];
@@ -71,6 +72,9 @@ router.get('/overview', authenticate, async (req, res) => {
             });
         }
 
+        const cache = await readCache('dashboard', req.user);
+        if (cache.data) return res.json(cache.data);
+
         const now = new Date();
         const [users, totalDepartments, pendingInvitations] = await Promise.all([
             User.find({ organization: orgId }, 'status availability').lean(),
@@ -89,13 +93,15 @@ router.get('/overview', authenticate, async (req, res) => {
             return eff.status === 'Available';
         }).length;
 
-        return res.json({
+        const stats = {
             totalMembers,
             activeEmployees: activeUsers.length,
             totalDepartments,
             pendingInvitations,
             availableEmployees
-        });
+        };
+        await writeCache(cache, stats);
+        return res.json(stats);
     } catch (error) {
         console.error('Team overview error:', error);
         return res.status(500).json({ message: 'Failed to load team overview.' });
@@ -124,6 +130,18 @@ router.get('/members', authenticate, async (req, res) => {
             limit = '20'
         } = req.query;
 
+        const pageNum = Math.max(1, parseInt(page, 10) || 1);
+        const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+        if (typeof search !== 'string' || typeof skill !== 'string') {
+            return res.status(400).json({ message: 'Provide one search or skill value per filter.' });
+        }
+        const q = search.trim().toLowerCase();
+        const cache = await readCache('team', req.user, {
+            search: q, department, role, availability, status, skill: skill.trim().toLowerCase(),
+            sortBy, sortOrder, page: pageNum, limit: limitNum
+        });
+        if (cache.data) return res.json(cache.data);
+
         const query = { organization: new mongoose.Types.ObjectId(orgId) };
         if (status && status !== 'ALL') {
             if (status === 'Active') {
@@ -142,25 +160,29 @@ router.get('/members', authenticate, async (req, res) => {
             query['skills.name'] = { $regex: new RegExp(`^${skill.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') };
         }
 
-        const users = await User.find(query, '-password')
-            .populate('department', 'name icon color')
-            .populate('designation', 'title level')
-            .populate('reportingManager', 'name email avatarUrl')
+        // Explicit directory fields keep account credentials and OTP settings out of Redis.
+        const fields = 'name email role organization status deactivatedAt avatarUrl bio department ' +
+            'designation reportingManager joiningDate skills availability weeklyCapacityHours createdAt updatedAt __v';
+        const users = await User.find(query, fields)
+            .populate({ path: 'department', select: 'name icon color', match: { organization: orgId } })
+            .populate({ path: 'designation', select: 'title level', match: { organization: orgId } })
+            .populate({ path: 'reportingManager', select: 'name email avatarUrl', match: { organization: orgId } })
             .lean();
 
         const userIds = users.map((u) => u._id);
+        const orgWorkspaces = await Workspace.find({ organization: orgId }, '_id name members owner').lean();
+        const workspaceIds = orgWorkspaces.map(ws => ws._id);
 
         // Aggregate active task counts in one MongoDB query
         const taskAgg = userIds.length
             ? await Task.aggregate([
-                { $match: { assignedTo: { $in: userIds }, status: { $ne: 'Completed' } } },
+                { $match: { workspace: { $in: workspaceIds }, assignedTo: { $in: userIds }, status: { $ne: 'Completed' } } },
                 { $group: { _id: '$assignedTo', activeCount: { $sum: 1 } } }
             ])
             : [];
         const activeTaskMap = new Map(taskAgg.map((t) => [t._id.toString(), t.activeCount]));
 
         // Map workspace memberships
-        const orgWorkspaces = await Workspace.find({ organization: orgId }, '_id name members owner').lean();
         const userWorkspacesMap = new Map();
         for (const ws of orgWorkspaces) {
             const participants = new Set([ws.owner, ...(ws.members || [])].filter(Boolean).map((id) => id.toString()));
@@ -170,7 +192,6 @@ router.get('/members', authenticate, async (req, res) => {
             }
         }
 
-        const q = search.trim().toLowerCase();
         let enriched = users.map((u) => {
             const effAvail = resolveEffectiveAvailability(u.availability);
             return {
@@ -211,20 +232,20 @@ router.get('/members', authenticate, async (req, res) => {
             return (a.name || '').localeCompare(b.name || '') * dir;
         });
 
-        const pageNum = Math.max(1, parseInt(page, 10) || 1);
-        const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
         const total = enriched.length;
         const totalPages = Math.max(1, Math.ceil(total / limitNum));
         const start = (pageNum - 1) * limitNum;
         const paginated = enriched.slice(start, start + limitNum);
 
-        return res.json({
+        const data = {
             members: paginated,
             total,
             page: pageNum,
             limit: limitNum,
             totalPages
-        });
+        };
+        await writeCache(cache, data);
+        return res.json(data);
     } catch (error) {
         console.error('Fetch team members error:', error);
         return res.status(500).json({ message: 'Failed to retrieve team directory.' });
@@ -294,6 +315,7 @@ router.patch('/members/me', authenticate, async (req, res) => {
         }
 
         await user.save();
+        await invalidateCache(user.organization, 'member');
 
         const updated = await User.findById(user._id, '-password')
             .populate('department', 'name icon color')
@@ -588,6 +610,7 @@ router.patch('/members/:id', authenticate, authorizeRoles('Admin'), async (req, 
         }
 
         await member.save();
+        await invalidateCache(orgId, 'member');
 
         const updated = await User.findById(member._id, '-password')
             .populate('department', 'name icon color')
@@ -629,6 +652,7 @@ router.delete('/members/:id', authenticate, authorizeRoles('Admin'), async (req,
             member.status = 'Deactivated';
             member.deactivatedAt = new Date();
             await member.save();
+            await invalidateCache(orgId, 'member');
             await logTeamActivity({
                 organization: orgId,
                 actor: actorId,
@@ -654,6 +678,7 @@ router.delete('/members/:id', authenticate, authorizeRoles('Admin'), async (req,
         ]);
 
         await User.deleteOne({ _id: member._id });
+        await invalidateCache(orgId, 'member');
 
         return res.json({
             action: 'removed',
@@ -738,6 +763,11 @@ router.get('/workload', authenticate, authorizeRoles('Admin'), async (req, res) 
             sortOrder = 'desc'
         } = req.query;
 
+        const cache = await readCache('analytics', req.user, {
+            view: 'workload', department, workspace, employee, priority, availability, sortBy, sortOrder
+        });
+        if (cache.data) return res.json(cache.data);
+
         const userFilter = { organization: new mongoose.Types.ObjectId(orgId), status: { $ne: 'Deactivated' } };
         if (department && department !== 'ALL' && mongoose.Types.ObjectId.isValid(department)) {
             userFilter.department = new mongoose.Types.ObjectId(department);
@@ -747,8 +777,8 @@ router.get('/workload', authenticate, authorizeRoles('Admin'), async (req, res) 
         }
 
         const users = await User.find(userFilter, 'name email role avatarUrl department designation availability weeklyCapacityHours')
-            .populate('department', 'name color')
-            .populate('designation', 'title')
+            .populate({ path: 'department', select: 'name color', match: { organization: orgId } })
+            .populate({ path: 'designation', select: 'title', match: { organization: orgId } })
             .lean();
 
         const userIds = users.map((u) => u._id);
@@ -756,7 +786,7 @@ router.get('/workload', authenticate, authorizeRoles('Admin'), async (req, res) 
 
         let allowedWorkspaceIds = orgWorkspaces.map((w) => w._id);
         if (workspace && workspace !== 'ALL' && mongoose.Types.ObjectId.isValid(workspace)) {
-            allowedWorkspaceIds = [new mongoose.Types.ObjectId(workspace)];
+            allowedWorkspaceIds = allowedWorkspaceIds.filter(id => id.equals(workspace));
         }
 
         const taskMatch = {
@@ -848,6 +878,7 @@ router.get('/workload', authenticate, authorizeRoles('Admin'), async (req, res) 
             return (a.totalActive - b.totalActive) * dir;
         });
 
+        await writeCache(cache, { workload });
         return res.json({ workload });
     } catch (error) {
         console.error('Workload aggregation error:', error);

@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Organization = require('../models/Organization');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
 const { logTeamActivity } = require('../services/activity.service');
+const { invalidateCache } = require('../services/cache.service');
 // Helper: Extract domain from email (e.g., "name@company.com" -> "company.com")
 function getEmailDomain(email) {
   if (!email || !email.includes('@')) return '';
@@ -63,6 +64,7 @@ router.post('/provision', authenticate, authorizeRoles('Admin'), async (req, res
     });
 
     if (organizationId) {
+      await invalidateCache(organizationId, 'member');
       await logTeamActivity({
         organization: organizationId,
         actor: req.user.id || req.user._id,
@@ -134,6 +136,7 @@ router.post('/login', async (req, res) => {
       if (organization) {
         user.organization = organization._id;
         await user.save();
+        await invalidateCache(organization._id, 'member');
       }
     }
 

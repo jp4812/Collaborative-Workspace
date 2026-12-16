@@ -4,6 +4,7 @@ const Workspace = require('../models/Workspace');
 const User = require('../models/User');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
 const { logTeamActivity } = require('../services/activity.service');
+const { readCache, writeCache, invalidateCache } = require('../services/cache.service');
 
 // 1. Create Workspace (Admin only)
 router.post('/', authenticate, authorizeRoles(['Admin']), async (req, res) => {
@@ -28,6 +29,7 @@ router.post('/', authenticate, authorizeRoles(['Admin']), async (req, res) => {
             organization: req.user.organizationId || null,
             members: [userId]
         });
+        await invalidateCache(workspace.organization, 'workspace');
 
         const populatedWorkspace = await Workspace.findById(workspace._id)
             .populate('owner', 'name email role')
@@ -61,17 +63,28 @@ router.post('/', authenticate, authorizeRoles(['Admin']), async (req, res) => {
 router.get('/', authenticate, async (req, res) => {
     try {
         const userId = req.user.id || req.user._id;
+        const organization = req.user.organizationId;
         const query = {
+            organization,
             $or: [{ owner: userId }, { members: userId }]
         };
-        if (req.user.organizationId) {
-            query.organization = req.user.organizationId;
+
+        const cache = await readCache('workspaces', req.user);
+        if (cache.data) {
+            // Recheck access without fetching descriptions or populating member profiles.
+            const visible = await Workspace.find(query, '_id updatedAt').lean();
+            const saved = cache.data.workspaces;
+            if (saved?.length === visible.length && visible.every((ws, i) =>
+                saved[i]._id === String(ws._id) && saved[i].updatedAt === ws.updatedAt?.toISOString()
+            )) {
+                return res.json(cache.data);
+            }
         }
 
         const workspaces = await Workspace.find(query)
-            .populate('owner', 'name email role')
-            .populate('members', 'name email role');
-
+            .populate({ path: 'owner', select: 'name email role', match: { organization } })
+            .populate({ path: 'members', select: 'name email role', match: { organization } });
+        await writeCache(cache, { workspaces });
         return res.json({ workspaces });
     } catch (error) {
         console.error('Fetch workspaces error:', error);
@@ -89,7 +102,8 @@ router.post('/:id/members', authenticate, async (req, res) => {
             return res.status(400).json({ message: 'Employee corporate email is required.' });
         }
 
-        const workspace = await Workspace.findById(workspaceId);
+        const organization = req.user.organizationId;
+        const workspace = await Workspace.findOne({ _id: workspaceId, organization });
         if (!workspace) {
             return res.status(404).json({ message: 'Workspace not found.' });
         }
@@ -102,7 +116,7 @@ router.post('/:id/members', authenticate, async (req, res) => {
             return res.status(403).json({ message: 'Only workspace owners or admins can invite members.' });
         }
 
-        const userToAdd = await User.findOne({ email: email.toLowerCase() });
+        const userToAdd = await User.findOne({ email: email.toLowerCase(), organization });
         if (!userToAdd) {
             return res.status(404).json({ message: 'No registered employee found with this email.' });
         }
@@ -118,6 +132,7 @@ router.post('/:id/members', authenticate, async (req, res) => {
 
         workspace.members.push(userToAdd._id);
         await workspace.save();
+        await invalidateCache(organization, 'workspace');
 
         if (req.user.organizationId) {
             await logTeamActivity({
@@ -133,8 +148,8 @@ router.post('/:id/members', authenticate, async (req, res) => {
         }
 
         const updatedWorkspace = await Workspace.findById(workspaceId)
-            .populate('owner', 'name email role')
-            .populate('members', 'name email role');
+            .populate({ path: 'owner', select: 'name email role', match: { organization } })
+            .populate({ path: 'members', select: 'name email role', match: { organization } });
 
         return res.json({
             message: 'Employee added to workspace successfully.',

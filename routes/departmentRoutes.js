@@ -8,6 +8,7 @@ const Workspace = require('../models/Workspace');
 const Task = require('../models/Task');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
 const { logTeamActivity } = require('../services/activity.service');
+const { invalidateCache } = require('../services/cache.service');
 
 const DEFAULT_DESIGNATIONS = [
     { title: 'Software Developer', level: 2 },
@@ -71,6 +72,7 @@ router.post('/designations', authenticate, authorizeRoles('Admin'), async (req, 
             description: description ? description.trim() : ''
         });
 
+        await invalidateCache(orgId, 'department');
         return res.status(201).json({ designation });
     } catch (error) {
         if (error.code === 11000) {
@@ -89,6 +91,7 @@ router.delete('/designations/:id', authenticate, authorizeRoles('Admin'), async 
             return res.status(404).json({ message: 'Designation not found.' });
         }
         await User.updateMany({ organization: orgId, designation: designation._id }, { $set: { designation: null } });
+        await invalidateCache(orgId, 'department');
         return res.json({ message: 'Designation removed.' });
     } catch (error) {
         console.error('Delete designation error:', error);
@@ -284,6 +287,7 @@ router.post('/', authenticate, authorizeRoles('Admin'), async (req, res) => {
             manager: validManager,
             createdBy: req.user.id
         });
+        await invalidateCache(orgId, 'department');
 
         await logTeamActivity({
             organization: orgId,
@@ -338,6 +342,7 @@ router.patch('/:id', authenticate, authorizeRoles('Admin'), async (req, res) => 
         }
 
         await department.save();
+        await invalidateCache(orgId, 'department');
 
         await logTeamActivity({
             organization: orgId,
@@ -411,6 +416,7 @@ router.post('/:id/members', authenticate, authorizeRoles('Admin'), async (req, r
             });
         }
 
+        await invalidateCache(orgId, 'department');
         return res.json({ message: 'Department membership updated.' });
     } catch (error) {
         console.error('Department membership error:', error);
@@ -429,6 +435,7 @@ router.delete('/:id', authenticate, authorizeRoles('Admin'), async (req, res) =>
         // Safely unlink users without deleting employees, workspaces, or historical tasks
         await User.updateMany({ organization: orgId, department: department._id }, { $set: { department: null } });
         await Department.deleteOne({ _id: department._id });
+        await invalidateCache(orgId, 'department');
 
         await logTeamActivity({
             organization: orgId,

@@ -10,6 +10,7 @@ const Designation = require('../models/Designation');
 const { authenticate, authorizeRoles } = require('../middleware/auth');
 const { sendMail } = require('../services/mailer.service');
 const { logTeamActivity } = require('../services/activity.service');
+const { invalidateCache } = require('../services/cache.service');
 
 const inviteLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -73,10 +74,11 @@ router.get('/', authenticate, authorizeRoles('Admin'), async (req, res) => {
         if (!orgId) return res.json({ invitations: [] });
 
         // Mark expired pending invitations automatically
-        await Invitation.updateMany(
+        const expired = await Invitation.updateMany(
             { organization: orgId, status: 'Pending', expiresAt: { $lte: new Date() } },
             { $set: { status: 'Expired' } }
         );
+        if (expired.modifiedCount) await invalidateCache(orgId, 'invitation');
 
         const filter = { organization: orgId };
         if (req.query.status && req.query.status !== 'ALL') {
@@ -178,6 +180,7 @@ router.post('/', authenticate, authorizeRoles('Admin'), inviteLimiter, async (re
             status: 'Pending',
             expiresAt
         });
+        await invalidateCache(orgId, 'invitation');
 
         await dispatchInviteEmail({
             email: normalizedEmail,
@@ -238,6 +241,7 @@ router.post('/:id/resend', authenticate, authorizeRoles('Admin'), inviteLimiter,
         invitation.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
         invitation.revokedAt = null;
         await invitation.save();
+        await invalidateCache(orgId, 'invitation');
 
         await dispatchInviteEmail({
             email: invitation.email,
@@ -273,6 +277,7 @@ router.patch('/:id/revoke', authenticate, authorizeRoles('Admin'), async (req, r
         invitation.status = 'Revoked';
         invitation.revokedAt = new Date();
         await invitation.save();
+        await invalidateCache(orgId, 'invitation');
 
         await logTeamActivity({
             organization: orgId,
@@ -316,6 +321,7 @@ router.get('/accept/:token', async (req, res) => {
         if (invitation.expiresAt <= new Date()) {
             invitation.status = 'Expired';
             await invitation.save();
+            await invalidateCache(invitation.organization?._id, 'invitation');
             return res.status(400).json({ message: 'This invitation has expired. Ask your administrator for a replacement.' });
         }
 
@@ -350,6 +356,7 @@ router.post('/accept', inviteLimiter, async (req, res) => {
         if (invitation.expiresAt <= new Date()) {
             invitation.status = 'Expired';
             await invitation.save();
+            await invalidateCache(invitation.organization, 'invitation');
             return res.status(400).json({ message: 'This invitation has expired.' });
         }
 
@@ -387,6 +394,7 @@ router.post('/accept', inviteLimiter, async (req, res) => {
         invitation.acceptedAt = new Date();
         invitation.acceptedUser = newUser._id;
         await invitation.save();
+        await invalidateCache(invitation.organization, 'member');
 
         await logTeamActivity({
             organization: invitation.organization,
